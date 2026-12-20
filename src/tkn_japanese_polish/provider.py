@@ -15,18 +15,45 @@ TEMPLATE = ROOT.joinpath("request-template.md").read_text(encoding="utf-8")
 LOG_TAIL_BYTES = 2048
 
 
+RULE_OPEN = "=====RULE: {}====="
+RULE_CLOSE = "=====END_RULE====="
+DRAFT_MARKS = ("=====DRAFT=====", "=====END_DRAFT=====")
+
+
 def rules_for(settings, provider):
+    """The folder to show a file provider, the rule names, and the rule texts to paste inline."""
     folder = settings["rules_dir"]
-    if provider["input"] == "inline" or not folder or not Path(folder).is_dir():
-        return None, []
     names = settings["rules_files"]
+    if not folder or not Path(folder).is_dir() or not names:
+        return None, [], {}
     for name in names:
         if not (Path(folder) / name).is_file():
             raise ValueError(f"規約が見つかりません: {Path(folder) / name}")
-    return (folder if names else None), names
+    if provider["input"] != "inline":
+        return folder, names, {}
+    # An inline provider cannot read files, so the rules travel inside the request.
+    texts = {}
+    for name in names:
+        try:
+            text = (Path(folder) / name).read_text(encoding="utf-8-sig")
+        except UnicodeDecodeError:
+            raise ValueError(f"規約がUTF-8ではありません: {Path(folder) / name}") from None
+        if has_mark(text):
+            raise ValueError(f"規約に埋め込み用の目印があります: {name}")
+        texts[name] = text
+    return None, names, texts
 
 
-def request(part, *, inline, rules, audience, document_type, terms):
+def has_mark(text):
+    return any(
+        line.strip() in DRAFT_MARKS
+        or line.strip() == RULE_CLOSE
+        or line.strip().startswith("=====RULE: ")
+        for line in text.splitlines()
+    )
+
+
+def request(part, *, inline, rules, rule_texts, audience, document_type, terms):
     template = TEMPLATE
     if not rules:
         template = "".join(
@@ -38,18 +65,33 @@ def request(part, *, inline, rules, audience, document_type, terms):
     }
     names = "と".join(f"`{name}`{labels.get(name, '')}" for name in rules)
     source = "同じフォルダの `draft.md` を読み"
+    rules_source = "追加で読めるフォルダの"
     if inline:
         source = "末尾の =====DRAFT===== と =====END_DRAFT===== の間にある `draft.md` を読み"
+        rules_source = "下書きの前の =====RULE: <ファイル名>===== と =====END_RULE===== の間にある"
     text = template.format(
-        source=source, rules=names, audience=audience, document_type=document_type, terms=terms
+        source=source,
+        rules_source=rules_source,
+        rules=names,
+        audience=audience,
+        document_type=document_type,
+        terms=terms,
     )
     if inline:
         draft = part.removeprefix("\ufeff")
-        if any(
-            line.strip() in ("=====DRAFT=====", "=====END_DRAFT=====")
-            for line in draft.splitlines()
-        ):
+        if has_mark(draft):
             raise ValueError("下書きに埋め込み用の目印があります")
+        for name in rules:
+            body = rule_texts[name]
+            text += (
+                "\n"
+                + RULE_OPEN.format(name)
+                + "\n"
+                + body
+                + ("" if body.endswith("\n") else "\n")
+                + RULE_CLOSE
+                + "\n"
+            )
         text += (
             "\n=====DRAFT=====\n"
             + draft

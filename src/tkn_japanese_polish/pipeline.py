@@ -63,9 +63,15 @@ def run(draft, settings, log, *, work_dir, dry_run, **fields):
     original = draft.read_bytes()
     parts = split.pieces(original, settings["max_chars"])
     profile = settings["providers"][settings["provider"]]
-    rules_dir, rules = provider.rules_for(settings, profile)
+    rules_dir, rules, rule_texts = provider.rules_for(settings, profile)
     requests = [
-        provider.request(part, inline=profile["input"] == "inline", rules=rules, **fields)
+        provider.request(
+            part,
+            inline=profile["input"] == "inline",
+            rules=rules,
+            rule_texts=rule_texts,
+            **fields,
+        )
         for part in parts
     ]
     if work_dir is not None:

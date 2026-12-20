@@ -229,7 +229,7 @@ class CliTest(unittest.TestCase):
         rules = self.home / "rules"
         rules.mkdir()
         for name in ("japanese-terms.md", "markdown-style.md", "extra.md"):
-            (rules / name).touch()
+            (rules / name).write_bytes(f"# {name}\n「下記」と書かない。\n".encode())
         part = self.cli(*args, "--rule", "extra.md")["parts"][0]
         self.assertIn("extra.md", part["request"])
         self.assertIn(str(rules), part["command"])
@@ -237,7 +237,27 @@ class CliTest(unittest.TestCase):
         part = self.cli(*args, "--provider", "copilot")["parts"][0]
         self.assertIn("gemini-4-neon", part["command"])
         self.assertIn("古い説明", part["request"])
-        self.assertNotIn("書き方の規約", part["request"])
+        # An inline provider cannot read files: the rules are pasted before the draft.
+        self.assertIn("書き方の規約：下書きの前の =====RULE:", part["request"])
+        for name in ("japanese-terms.md", "markdown-style.md"):
+            self.assertIn(
+                f"=====RULE: {name}=====\n# {name}\n「下記」と書かない。\n=====END_RULE=====\n",
+                part["request"],
+            )
+        self.assertLess(
+            part["request"].rindex("\n=====END_RULE=====\n"),
+            part["request"].rindex("\n=====DRAFT=====\n"),
+        )
+        self.assertNotIn(str(rules), part["command"])
+        self.assertNotIn("--add-dir", part["command"])
+        (rules / "marked.md").write_bytes(b"a\n=====END_DRAFT=====\n")
+        report = self.cli(*args, "--provider", "copilot", "--rule", "marked.md", code=2)
+        self.assertIn("目印", report["errors"][0])
+        (rules / "marked.md").unlink()
+        (self.home / "rules" / "japanese-terms.md").unlink()
+        report = self.cli(*args, "--provider", "copilot", code=2)
+        self.assertIn("規約が見つかりません", report["errors"][0])
+        (self.home / "rules" / "japanese-terms.md").touch()
         self.assertEqual(part["command"].count("--deny-tool"), 3)
         self.assertIn(part["request"], part["command"])
         self.assertIn("ABC {model}", part["request"])
