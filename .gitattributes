@@ -1,0 +1,2 @@
+# Text files: normalize in the repository and check out with LF
+* text=auto eol=lf
