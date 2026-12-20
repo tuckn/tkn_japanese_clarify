@@ -55,6 +55,17 @@ def answer_text(raw: str) -> str:
     return raw
 
 
+def reject_marks(draft: str):
+    """Stop before sending: a polished copy of such a line cannot be told from the answer's own."""
+    lines = draft.replace("\r\n", "\n").replace("\r", "\n").split("\n")
+    for number, line in enumerate(lines, 1):
+        if line.strip() in MARKS:
+            raise ValueError(
+                f"下書きの{number}行目が、答えの目印 {line.strip()} と同じです。"
+                "文中のコードにするなど、目印だけの行にならないように書き換えてください"
+            )
+
+
 def split_answer(text: str) -> tuple[str, str]:
     lines = text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
     places = []

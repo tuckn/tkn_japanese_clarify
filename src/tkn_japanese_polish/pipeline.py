@@ -62,6 +62,7 @@ def run(draft, settings, log, *, work_dir, dry_run, **fields):
     start = monotonic()
     original = draft.read_bytes()
     parts = split.pieces(original, settings["max_chars"])
+    check.reject_marks(original.decode("utf-8-sig"))
     profile = settings["providers"][settings["provider"]]
     rules_dir, rules, rule_texts = provider.rules_for(settings, profile)
     requests = [

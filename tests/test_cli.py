@@ -326,6 +326,27 @@ class CliTest(unittest.TestCase):
         self.assertIn("変わりました", result["errors"][0])
         self.assertEqual(len((self.history / "part01").read_bytes().splitlines()), 1)
 
+    def test_answer_mark_in_draft_stops_before_sending(self):
+        self.fake()
+        marks = ("=====REVISED=====", "=====QUESTIONS=====", "=====END=====")
+        for mark, newline in zip(marks, ("\n", "\r\n", "\r")):
+            self.draft.write_bytes(f"説明{newline}{newline}  {mark} {newline}".encode())
+            for extra in (["--dry-run"], ["--work-dir", "out"]):
+                with self.subTest(mark=mark, newline=newline, extra=extra):
+                    report = self.cli(*RUN, *extra, code=2)
+                    self.assertEqual("error", report["status"])
+                    self.assertIn("3行目", report["errors"][0])
+                    self.assertIn(mark, report["errors"][0])
+        self.assertFalse((self.cwd / "out").exists())
+        self.assertEqual([], list(self.history.iterdir()))
+
+    def test_answer_mark_inside_a_line_is_sent(self):
+        self.fake()
+        self.draft.write_bytes("古い説明です。\n\n- `=====REVISED=====`：目印。\n".encode())
+        report = self.cli(*RUN)
+        self.assertEqual("ok", report["status"])
+        self.assertIn("`=====REVISED=====`", Path(report["revised"]).read_text(encoding="utf-8"))
+
     def test_parts_not_started_are_not_sent_after_a_fatal_error(self):
         self.fake()
         self.draft.write_bytes("# 一\n古い。\n\n## 二\n古い。\n\n## 三\n古い。\n".encode())
