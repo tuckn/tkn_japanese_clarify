@@ -1,4 +1,4 @@
-"""Command-line interface for Japanese draft polishing."""
+"""Command-line interface for polishing Japanese text."""
 
 import argparse
 import sys
@@ -15,6 +15,18 @@ class Parser(argparse.ArgumentParser):
         raise ValueError(message)
 
 
+def add_source(command):
+    # --draft is the former name; Skills already handed out still use it.
+    command.add_argument(
+        "--source",
+        "--draft",
+        dest="source",
+        required=True,
+        type=Path,
+        help="UTF-8の元の文章（--draft は前の名前）",
+    )
+
+
 def parser():
     common = Parser(add_help=False, argument_default=argparse.SUPPRESS)
     common.add_argument("--json", action="store_true", help="結果をJSONで表示")
@@ -22,7 +34,7 @@ def parser():
     common.add_argument("-v", "--verbose", action="store_true", help="診断ログも表示")
     options = {"parents": [common], "allow_abbrev": False, "epilog": HELP}
     root = Parser(
-        prog="tkn-japanese-polish", description="日本語の下書きを整えて比較する", **options
+        prog="tkn-japanese-polish", description="日本語の文章を整え、元の文章と比較する", **options
     )
     root.add_argument(
         "--version", action="version", version="%(prog)s " + version("tkn-japanese-polish")
@@ -36,13 +48,13 @@ def parser():
     run = commands.add_parser("run", help="外部のAIに送信し、結果を比較する", **options)
     for cmd in (listing, run):
         cmd.add_argument("--config", help="追加の設定ファイル")
-        cmd.add_argument("--provider", help="呼び方の名前（初期値 agy）")
+        cmd.add_argument("--provider", help="プロバイダーの名前（初期値 agy）")
         cmd.add_argument("--model", help="今回使うモデル")
         cmd.add_argument("--max-chars", type=int, help="分割の目安の文字数（初期値 3000）")
         cmd.add_argument("--jobs", type=int, help="同時に呼ぶ数（初期値 4）")
         cmd.add_argument("--timeout-seconds", type=int, help="1回の制限秒数（初期値 600）")
         cmd.add_argument("--rule", action="append", help="追加の規約ファイル名（繰り返し指定可）")
-    run.add_argument("--draft", required=True, type=Path, help="UTF-8の下書き")
+    add_source(run)
     run.add_argument("--audience", required=True, help="読み手と目的")
     run.add_argument("--document-type", required=True, help="文書の種類")
     run.add_argument("--terms", required=True, help="変えてはいけない用語。なければ「なし」")
@@ -51,12 +63,12 @@ def parser():
         "--dry-run", action="store_true", help="送信も書き込みもせず、依頼文と引数を表示"
     )
     compare = commands.add_parser(
-        "check", help="下書きと答えまたは修正済みの文章を比較する", **options
+        "check", help="元の文章と、答えまたは修正済みの文章を比較する", **options
     )
-    compare.add_argument("--draft", required=True, type=Path, help="UTF-8の下書き")
-    source = compare.add_mutually_exclusive_group(required=True)
-    source.add_argument("--answer", type=Path, help="目印のある答え（テキストまたはJSON）")
-    source.add_argument("--revised", type=Path, help="修正済みの文章（比較のみ）")
+    add_source(compare)
+    target = compare.add_mutually_exclusive_group(required=True)
+    target.add_argument("--answer", type=Path, help="目印のある答え（テキストまたはJSON）")
+    target.add_argument("--revised", type=Path, help="修正済みの文章（比較のみ）")
     compare.add_argument(
         "--out-dir", type=Path, help="--answer のときだけ必須。文章と問いを新規保存"
     )
@@ -66,7 +78,7 @@ def parser():
 def execute(args, log):
     if args.command == "check":
         return check.check(
-            args.draft.expanduser(),
+            args.source.expanduser(),
             answer=args.answer.expanduser() if args.answer else None,
             revised=args.revised.expanduser() if args.revised else None,
             out_dir=args.out_dir.expanduser() if args.out_dir else None,
@@ -87,7 +99,7 @@ def execute(args, log):
     for key, value in fields.items():
         config.require_text(value, key)
     return pipeline.run(
-        args.draft.expanduser(),
+        args.source.expanduser(),
         settings,
         log,
         work_dir=args.work_dir,

@@ -61,7 +61,7 @@ class CheckPolishTest(unittest.TestCase):
         path.write_text(text, encoding="utf-8")
         return run_check(
             self.root,
-            "--draft",
+            "--source",
             str(self.draft),
             "--answer",
             str(path),
@@ -310,7 +310,12 @@ class RevisedTest(unittest.TestCase):
             (root / "draft.md").write_bytes(draft)
             (root / "final.md").write_bytes(revised)
             code, report = run_check(
-                root, "--draft", str(root / "draft.md"), "--revised", str(root / "final.md"), *extra
+                root,
+                "--source",
+                str(root / "draft.md"),
+                "--revised",
+                str(root / "final.md"),
+                *extra,
             )
             files = sorted(path.name for path in root.iterdir())
         return code, report, files

@@ -13,7 +13,7 @@ def verify_inputs(folder, part, request):
     if (folder / "draft.md").read_bytes() != part or (
         folder / "request.md"
     ).read_bytes() != request.encode():
-        raise ValueError(f"{folder.name} の依頼または下書きが変わりました")
+        raise ValueError(f"{folder.name} の依頼または元の文章が変わりました")
 
 
 def polish_part(folder, argv, settings, rules_dir, part, request, log):
@@ -31,7 +31,7 @@ def polish_part(folder, argv, settings, rules_dir, part, request, log):
             check.write_new(current / "request.md", request.encode())
         verify_inputs(current, part, request)
         if {path.name for path in current.iterdir()} != {"draft.md", "request.md"}:
-            raise ValueError(f"{current} に依頼と下書き以外のファイルがあります")
+            raise ValueError(f"{current} に依頼と元の文章以外のファイルがあります")
         try:
             if attempt == 2:
                 argv = provider.command(profile, settings["model"], current, rules_dir, request)
@@ -147,7 +147,7 @@ def run(draft, settings, log, *, work_dir, dry_run, **fields):
                 ]
                 reports = [future.result() for future in futures]
             if draft.read_bytes() != original or (root / "draft.md").read_bytes() != original:
-                raise ValueError("実行中に下書きが変わりました")
+                raise ValueError("実行中に元の文章が変わりました")
             info.update(assemble(root, original, plan["parts"], reports))
     except (ValueError, OSError, RuntimeError) as exc:
         info.update(status="error", errors=[str(exc)])

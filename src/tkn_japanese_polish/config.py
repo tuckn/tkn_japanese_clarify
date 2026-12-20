@@ -115,7 +115,7 @@ def validate(values, *, workspace=False):
     for name, provider in providers.items():
         where = f"providers.{name}"
         if not re.fullmatch(r"[\w-]+", name):
-            raise ConfigError(f"呼び方の名前が不正です: {name}")
+            raise ConfigError(f"プロバイダーの名前が不正です: {name}")
         mapping(provider, where, FIELDS)
         if workspace and "command" in provider:
             reject_workspace_key(f"{where}.command")

@@ -80,7 +80,7 @@ def request(part, *, inline, rules, rule_texts, audience, document_type, terms):
     if inline:
         draft = part.removeprefix("\ufeff")
         if has_mark(draft):
-            raise ValueError("下書きに埋め込み用の目印があります")
+            raise ValueError("元の文章に埋め込み用の目印があります")
         for name in rules:
             body = rule_texts[name]
             text += (

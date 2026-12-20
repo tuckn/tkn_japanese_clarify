@@ -61,7 +61,7 @@ def reject_marks(draft: str):
     for number, line in enumerate(lines, 1):
         if line.strip() in MARKS:
             raise ValueError(
-                f"下書きの{number}行目が、答えの目印 {line.strip()} と同じです。"
+                f"元の文章の{number}行目が、答えの目印 {line.strip()} と同じです。"
                 "文中のコードにするなど、目印だけの行にならないように書き換えてください"
             )
 
@@ -240,7 +240,7 @@ def file_warnings(draft: bytes, revised: bytes) -> list[str]:
     """The newline and BOM must stay as they are in the draft."""
     warnings = []
     if draft.startswith(b"\xef\xbb\xbf") != revised.startswith(b"\xef\xbb\xbf"):
-        warnings.append("only one of the draft and the revised text has a BOM")
+        warnings.append("only one of the source and the revised text has a BOM")
     inside = [
         data.count(b"\xef\xbb\xbf") - data.startswith(b"\xef\xbb\xbf") for data in (draft, revised)
     ]
@@ -252,10 +252,10 @@ def file_warnings(draft: bytes, revised: bytes) -> list[str]:
         for data in (draft, revised)
     ]
     if len(kinds[0]) > 1:  # which line had which newline is not compared
-        warnings.append(f"the draft mixes newlines ({', '.join(kinds[0])}); check them by hand")
+        warnings.append(f"the source mixes newlines ({', '.join(kinds[0])}); check them by hand")
     elif len(kinds[1]) > 1 or (kinds[0] and kinds[0] != kinds[1]):
         warnings.append(
-            f"the newlines differ: {kinds[0]} in the draft, {kinds[1]} in the revised text"
+            f"the newlines differ: {kinds[0]} in the source, {kinds[1]} in the revised text"
         )
     return warnings
 
@@ -264,7 +264,7 @@ def result(draft: str, revised: str, warnings: list[str]) -> dict[str, object]:
     differences = compare(draft, revised)
     ratio = round(len(revised.strip()) / max(1, len(draft.strip())), 2)
     if not LENGTH_RANGE[0] <= ratio <= LENGTH_RANGE[1]:
-        warnings = [*warnings, f"the revised text is {ratio} times as long as the draft"]
+        warnings = [*warnings, f"the revised text is {ratio} times as long as the source"]
     return {
         "status": "review" if differences or warnings else "ok",
         "errors": [],
@@ -325,7 +325,7 @@ def check(draft: Path, *, answer=None, revised=None, out_dir=None) -> dict:
         return compare_bytes(data, revised.read_bytes())
     out = out_dir.resolve()
     if out == draft.resolve().parent:
-        raise ValueError("--out-dir must not be the folder of the draft")
+        raise ValueError("--out-dir must not be the folder of the source")
     text, questions = split_answer(answer_text(answer.read_text(encoding="utf-8-sig")))
     encoded = encode_revision(data, text)
     return {**compare_bytes(data, encoded), **save_answer(out, encoded, questions)}

@@ -1,14 +1,14 @@
 # AGENTS.md
 
-このリポジトリは、日本語の文章の下書きを別のモデルに整えさせるCLI `tkn-japanese-polish` とSkill `polish-japanese-writing` の正本を置く。全体は [README.md](README.md) を参照する。
+このリポジトリは、日本語の文章を外部のAIに整えさせるCLI `tkn-japanese-polish` とSkill `polish-japanese-writing` の正本を置く。全体は [README.md](README.md) を参照する。
 
 - 公開する予定がある（今は非公開）。個人の絶対パス、ホスト名、実在の文書の中身を、Gitで管理するファイルに書かない。例のパスは `C:\path\to\...` の形にする。
-- 作者の環境だけの事柄（特定のAIアプリやモデルの名前、privateのリポジトリの場所）を、新しく `SKILL.md`・`references/` に書き足さない。モデルと呼び方の名前は、CLIの設定と、組み込みの呼び方（`src/tkn_japanese_polish/resources/providers.yaml`）に書く。
+- 作者の環境だけの事柄（特定のAIアプリやモデルの名前、privateのリポジトリの場所）を、新しく `SKILL.md`・`references/` に書き足さない。モデルとプロバイダーの名前は、CLIの設定と、組み込みのプロバイダー（`src/tkn_japanese_polish/resources/providers.yaml`）に書く。
 - `SKILL.md` と `references/` には、手順と決まりだけを書く。決まりの日付と理由は、Skillの `README.md` の「決まりの経緯」に書く。Skillの手順や依存するものを変えたら、同じ `README.md` の図と表も直す。
 - commit、回答の言語、作業の記録など、どの作業にも効く決まりは、このSkillに書かない（AIエージェントの指示書に書く）。
 - 整える側への依頼（`src/tkn_japanese_polish/resources/request-template.md`）の答えの形（3つの目印の行）を変えるときは、`src/tkn_japanese_polish/check.py` とテストを合わせる。
 - 各AIエージェントの置き場所へ配るのは、リポジトリ `tkn-agent-harness` の `tools/deploy.py` である。配った先のSkillのフォルダを直接編集しない。ここで直してcommitしたら、配り直すかを本人に確かめる。
-- `src/`・`tests/`・`pyproject.toml`・`uv.lock` のどれかを変えたら、`uv run python -m unittest discover -s tests` と `uv run ruff check .` を流す。テストでは一時ホームと偽の呼び方を使い、実際の設定や整える側のCLIを使わない。
+- `src/`・`tests/`・`pyproject.toml`・`uv.lock` のどれかを変えたら、`uv run python -m unittest discover -s tests` と `uv run ruff check .` を流す。テストでは一時ホームと偽のプロバイダーを使い、実際の設定や整える側のCLIを使わない。
 - `src/` の外のMarkdownの文書（README、CHANGELOG、Skillの文書など）だけの変更では、テストと `ruff` を流さない。文書の中身を見るテストはないためである。差分を読み、変えたコマンド・引数・リンクが実際と合うことを確かめる。文書を見るテストを足したら、この決まりも直す。
 - テキストは、LF・BOMなしのUTF-8。
 - 作業ファイルは `.local/`（Git管理外）に置く。

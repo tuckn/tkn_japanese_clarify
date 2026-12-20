@@ -79,7 +79,7 @@ def pieces(draft: bytes, max_chars: int) -> list[str]:
         raise ValueError("--max-chars must be 1 or more")
     text = draft.decode("utf-8")
     if not text.strip("\ufeff" + BLANK):
-        raise ValueError("the draft is empty")
+        raise ValueError("the source is empty")
     return pack(sections(text), max_chars)
 
 
@@ -134,9 +134,9 @@ def join(folder: Path, out: Path) -> dict[str, object]:
         draft_bytes = drafts[name].encode()
         revised_bytes = (folder / name / "out" / "revised.md").read_bytes()
         if hashlib.sha256(draft_bytes).hexdigest() != part["sha256"]:
-            raise ValueError(f"the draft of {name} changed after the split")
+            raise ValueError(f"the source of {name} changed after the split")
         if draft_bytes.startswith(BOM) != revised_bytes.startswith(BOM):
-            raise ValueError(f"only one of the draft and the polished text of {name} has a BOM")
+            raise ValueError(f"only one of the source and the polished text of {name} has a BOM")
         draft, revised = draft_bytes.decode("utf-8"), revised_bytes.decode("utf-8")
         if not revised.strip("\ufeff" + BLANK):
             raise ValueError(f"the polished text of {name} is empty")
@@ -150,7 +150,7 @@ def join(folder: Path, out: Path) -> dict[str, object]:
         if nearest != name:
             compared["warnings"] = [
                 *compared["warnings"],
-                f"the text is closer to the draft of {nearest}",
+                f"the text is closer to the source of {nearest}",
             ]
             compared["status"] = "review"
         report.append(

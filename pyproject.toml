@@ -1,7 +1,7 @@
 [project]
 name = "tkn-japanese-polish"
 version = "0.1.0"
-description = "日本語の下書きを外部のAIで整え、変更点を確認する"
+description = "日本語の文章を外部のAIで整え、変更点を確認する"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = ["PyYAML>=6.0.2,<7"]

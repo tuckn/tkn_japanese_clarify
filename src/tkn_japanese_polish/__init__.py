@@ -1,1 +1,1 @@
-"""Polish Japanese drafts and check the result."""
+"""Polish Japanese text and check the result."""

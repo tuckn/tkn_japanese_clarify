@@ -16,7 +16,7 @@ from tkn_japanese_polish.provider import check_windows_length
 SCHEMA = 'schema_version: "1.0.0"\n'
 REQUEST = [
     "run",
-    "--draft",
+    "--source",
     "draft.md",
     "--audience",
     "初めて使う人が手順を知る",
@@ -279,7 +279,8 @@ class CliTest(unittest.TestCase):
         self.assertEqual(Path(report["questions"]).read_bytes(), "読み手は誰？\n".encode())
         self.assertEqual(Path(report["revised"]).read_bytes(), "新しい説明です。123\n".encode())
         self.assertEqual(
-            self.cli("check", "--draft", self.draft, "--revised", report["revised"])["status"], "ok"
+            self.cli("check", "--source", self.draft, "--revised", report["revised"])["status"],
+            "ok",
         )
         self.assertEqual(self.cli(*RUN, "--model", "changed")["status"], "review")
 
@@ -325,6 +326,15 @@ class CliTest(unittest.TestCase):
         result = self.cli(*RUN, "--model", "modified", code=2)
         self.assertIn("変わりました", result["errors"][0])
         self.assertEqual(len((self.history / "part01").read_bytes().splitlines()), 1)
+
+    def test_former_draft_option_still_works(self):
+        dry = [*REQUEST[2:], "--dry-run"]
+        former, current = (self.cli("run", name, *dry) for name in ("--draft", "--source"))
+        for report in (former, current):
+            del report["elapsedSeconds"]
+        self.assertEqual(former, current)
+        report = self.cli("check", "--draft", self.draft, "--revised", self.draft)
+        self.assertEqual(report["status"], "ok")
 
     def test_answer_mark_in_draft_stops_before_sending(self):
         self.fake()
@@ -373,8 +383,8 @@ class CliTest(unittest.TestCase):
     def test_argument_error_uses_subcommand_format(self):
         self.fake()
         for args in (
-            ("run", "--draft", "config", "--provider", "fake"),
-            ("-q", "check", "--draft", "config"),
+            ("run", "--source", "config", "--provider", "fake"),
+            ("-q", "check", "--source", "config"),
         ):
             with self.subTest(args=args):
                 self.assertEqual(self.cli(*args, code=2)["status"], "error")
@@ -495,7 +505,7 @@ class CliTest(unittest.TestCase):
         out = self.cwd / "out"
         out.mkdir()
         (out / "questions.md").write_bytes(b"keep")
-        self.cli("check", "--draft", self.draft, "--answer", answer, "--out-dir", out, code=2)
+        self.cli("check", "--source", self.draft, "--answer", answer, "--out-dir", out, code=2)
         self.assertEqual((out / "questions.md").read_bytes(), b"keep")
         self.assertFalse((out / "revised.md").exists())
 
