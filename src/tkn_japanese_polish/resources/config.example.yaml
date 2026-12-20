@@ -1,0 +1,14 @@
+schema_version: "1.0.0"
+default_provider: agy
+max_chars: 3000
+jobs: 4
+timeout_seconds: 600
+rules_dir:
+rules_files:
+  - japanese-terms.md
+  - markdown-style.md
+
+# モデルだけを変える例。使うときはコメントを外します。
+# providers:
+#   copilot:
+#     model: example-model

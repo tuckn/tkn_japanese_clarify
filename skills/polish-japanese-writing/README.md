@@ -1,10 +1,11 @@
 # polish-japanese-writing — 日本語の文章の下書きを、文脈を知らない読み手に整えさせる
 
-作業したAIが書いた日本語の文章の下書きを、別のモデル（リポジトリ `tkn-agent-harness` の `user/models.json` の `japanese_writing`。Antigravity CLIで呼ぶ）に整えさせるSkill。
+作業したAIが書いた日本語の文章の下書きを、別のモデル（整える側）に整えさせるSkill。
+整える側は、このリポジトリのCLI `tkn-japanese-polish` が、設定した外部のAIのCLI（呼び方）で呼ぶ。
 内容（事実、決定、構成）は作業したAIが書き、表現（読みやすさ、日本語の自然さ）だけを整える側に任せる。整えた文章を採るかどうかは、作業したAIが決める。
 このファイルは、正本を読む人のための説明で、配備先へはコピーしない。
-AIが従う手順の正本は [SKILL.md](SKILL.md) にある。
-モデルの名前は、このREADMEには書かない。配る `SKILL.md` には、配備のときにモデルの名前が入る（`{{model:japanese_writing}}`）。
+AIが従う手順の正本は [SKILL.md](SKILL.md) にある。CLIの使い方と設定は、リポジトリの [README.md](../../README.md) にある。
+モデルと呼び方の名前は、`SKILL.md` には書かない。CLIの設定が決める。
 
 ## 決まりの経緯
 
@@ -20,65 +21,64 @@ AIが従う手順の正本は [SKILL.md](SKILL.md) にある。
 - 2026-12-19に、本人の決定で、長い文書を分けて整える手順と、反映する前の再検査を足した。約8,900字のノートを整えたとき、どちらもSkillに手順がなく、作業したAIがその場でスクリプトを書いて補ったため。再検査が要るのは、機械の比較が整える側の答えだけを対象にし、その後に作業したAIが書き直した所を見ていなかったためである。
 - 2026-12-20に、本人の決定で、このSkillの正本を、リポジトリ `tkn-agent-harness` から専用のリポジトリ `tkn_japanese_polish` へ移した。手順が特定のモデルによらず、ほかの人にも使えそうなためと、決定論的な処理をCLIにし、整える側のモデルと呼び方を設定ファイルで替えられるようにするため。移したときは、中身を変えていない。
 - 2026-12-20に、個人のPCで、GitHub Copilot CLI（`copilot`）から同じモデルを呼び、同じ依頼が動くことを確かめた（約330字の下書きで78秒。機械の検査の違いはなく、問いは4件）。空のフォルダを作業フォルダにし、利用者の指示書を読ませず、ファイルの読み取りだけを許した。まだ、Skillの手順には入れていない。
+- 2026-12-20に、本人の決定で、決定論的な手順（依頼の用意、分割、整える側の呼び出し、比較、結合）を、CLI `tkn-japanese-polish` の `run` にまとめ、Skillの中の2つのスクリプトと依頼のひな形を、CLIのパッケージへ移した。作業したAIが毎回コマンドを組み立てる手間と誤りを減らすためと、PowerShell 7への依存をなくすため。同じ処理を2か所に持たないよう、Skillの中にスクリプトの写しは残さず、SkillはCLIを前提にした。
+- 同じ日に、本人の決定で、整える側のモデルと呼び方を、CLIの設定（`~/.tkn/japanese_polish/config.yaml`）で替えられるようにした。良いモデルは今後変わるためと、Antigravity CLIのないPC（GitHub Copilot CLIだけがあるPC）でも使うため。CLIは、`agy` と `copilot` の2つの呼び方を最初から持つ。
+- `copilot` の呼び方は、下書きを依頼文の中に入れ、ファイルの道具を全部禁じる形にした。同じ日の試し（約330字の下書き）で、ファイルを読ませる形（78秒、モデルの呼び出し3回、入力約61,000トークン）より軽く（61秒、1回、約20,000トークン）、整える側がほかのファイルを読むおそれもないため。この形では、書き方の規約を読ませない。
+- 「別のモデルに整えさせない」は、「設定にない呼び方やモデルへ、自分の判断で切り替えない」に直した。どのAIサービスに文章が送られるかを、本人が設定で決めているため。
+- 同じ日に、CLIで、個人のPCから実際に整えさせた。試しの下書き（約280字）は、`copilot` で約50秒、`agy`（規約のフォルダあり）で約125秒。このリポジトリのREADME（3つに分かれた）は、`copilot` で約98秒、`agy` で約178秒。どれも最後まで通り、整えられなかった部分はなかった。
 
 ## 流れ
 
-図の枠は、推論するもの（AI）、推論しないもの（CLI・スクリプト。同じ入力なら同じ結果になる）、データを分ける。
+図の枠は、推論するもの（AI）、推論しないもの（CLI。同じ入力なら同じ結果になる）、データを分ける。
 
 ```mermaid
 sequenceDiagram
     actor U as 本人
     box rgba(255, 88, 0, 0.12) 推論する
-        participant A as 作業したAI（Claude Code・Codex・Antigravity）
-        participant N as 整える側のモデル（agy）
+        participant A as 作業したAI
+        participant N as 整える側のモデル（設定した呼び方。agy・copilot など）
     end
     box rgba(128, 128, 128, 0.12) 推論しない
-        participant P as scripts/split_draft.py
-        participant C as scripts/check_polish.py
+        participant T as CLI tkn-japanese-polish
     end
     box rgba(0, 120, 255, 0.10) データ
-        participant W as 一時フォルダ
+        participant F as CLIの設定（config.yaml）
+        participant W as 作業フォルダ（一時領域）
         participant D as 元の文書
-        participant R as 共通規約の docs
+        participant R as 書き方の規約のフォルダ（任意）
     end
 
-    U->>A: 「Geminiで整えて」（または、AIの提案に応じる）
+    U->>A: 「日本語を整えて」（または、AIの提案に応じる）
     A->>D: 下書きを書く（内容は、ここで決める）
-    A->>W: draft.md（下書きの写し）と request.md（読み手・目的・変えない用語）を置く
-    opt 3,000字を超える文書
-        A->>P: 見出しの前で分けさせる（整える・比べるは、部分ごとに同時に行う）
-        P->>W: parts/partNN に draft.md と request.md を置く
+    A->>T: run（下書き、読み手と目的、文書の種類、変えない用語）
+    T->>F: 呼び方、モデル、分ける大きさ、規約のフォルダを読む
+    T->>W: 下書きの写しと依頼文を置く（長ければ、見出しの前で分ける）
+    T->>N: 部分ごとに呼ぶ（同時に4つまで。駄目なら1回だけやり直す）
+    opt ファイルを読める呼び方で、規約のフォルダがある
+        N->>R: 書き方の規約を読む
     end
-    A->>N: agy を、一時フォルダで、読み取り専用のモードで動かす
-    N->>W: draft.md と request.md を読む
-    N->>R: 書き方の規約を読む
-    N-->>A: 整えた文章と、意味が取れなかった所の問い
-    A->>C: 下書きと答えを比べさせる
-    C->>W: revised.md と questions.md を書く
-    C-->>A: 結果（ok、review、error）と、違った所
-    alt error（答えの形が違う）
-        A->>N: やり直す（2回続いたら、整えずに終える）
+    N-->>T: 整えた文章と、意味が取れなかった所の問い
+    T->>W: 答えを分け、下書きと比べ、1つに戻す（revised.md、questions.md）
+    T-->>A: 結果のJSON（ok、review、error。違った所、整えられなかった部分）
+    alt error（呼べない、全部の部分で答えが使えない）
+        A-->>U: 下書きのまま進め、整えていないことと理由を伝える
     else ok・review
         A->>W: 差分を読み、意味が変わった所を下書きに戻す
         A->>A: 問いに、文脈を使って答え、その所を書き直す
         opt 本人の意図が要る問い
             A-->>U: 確かめる
         end
-        opt 分けた文書
-            A->>P: 1つに戻させる（答えのない部分があれば止まる）
-            P->>W: final.md を書く
-        end
-        A->>C: 書き直しを入れた文章を、もう一度下書きと比べさせる（--revised）
-        C-->>A: 結果と、違った所
+        A->>T: check（書き直しを入れた文章を、もう一度下書きと比べる）
+        T-->>A: 結果と、違った所
         A->>D: 採った文章を反映する
-        A-->>U: 採った・戻した所、問いと答え、相手のモデルと会話のID
+        A-->>U: 採った・戻した所、問いと答え、使った呼び方・モデルと会話のID
     end
 ```
 
 チャットの回答、ActionのLogの行、CHANGELOGの項目、commit message、コードのコメントには使わない。
 
 > [!IMPORTANT]
-> 下書きは、Antigravity CLIを通じてGoogleのモデルへ送られる。社外秘や、送信してはいけない内容を含む文章には使わない。
+> 下書きは、設定した呼び方の送り先（外部のAIサービス）へ送られる。社外秘や、送信してはいけない内容を含む文章には使わない。
 
 ## 依存するもの
 
@@ -87,7 +87,8 @@ sequenceDiagram
 
 | 依存するもの | 種類・場所 | 使う処理 | ないとき |
 | --- | --- | --- | --- |
-| `agy` | Antigravity CLI。サインイン済み。モデルは リポジトリ `tkn-agent-harness` の `user/models.json` の `japanese_writing` | 下書きを整えさせる（`--mode plan --sandbox`） | 下書きのまま進め、整えていないことと理由を本人に伝える。別のモデルに整えさせない |
-| `uv` か `python` | CLI。`scripts/check_polish.py`・`scripts/split_draft.py` は標準ライブラリだけで動く | 答えを分け、下書きと比べる。長い下書きを分け、1つに戻す | 止めて伝える（既定） |
-| 共通規約のリポジトリの `docs` | リポジトリ `tkn-development-standards` の手元のcloneの `docs`（場所は、リポジトリ `tkn-agent-harness` の `user/profiles.json` の `development_standards_repo`。`japanese-terms.md`・`markdown-style.md` など） | 整える側に、書き方の規約を読ませる | `--add-dir` を外し、依頼の規約の行を消して進める |
-| 一時フォルダ | アプリが指定するscratchのフォルダ。なければOS標準一時領域 | 下書きの写し、依頼、答え、整えた文章を置く | OS標準一時領域に作る |
+| `tkn-japanese-polish` | このリポジトリのCLI。`uv tool install` で入れる | 依頼の用意、分割、整える側の呼び出し、比較、結合（`run`）。仕上げた文章の比較（`check`） | 下書きのまま進め、整えていないことと理由を本人に伝える。CLIを入れるかは、本人が決める |
+| 設定した呼び方のAIのCLI | 既定は `agy`（Antigravity CLI）。設定で `copilot`（GitHub Copilot CLI）などに替えられる。サインイン済みで、設定のモデルを使えること | 下書きを整えさせる | 下書きのまま進め、整えていないことと理由を本人に伝える。設定にない呼び方やモデルへ切り替えない |
+| CLIの設定 | `~/.tkn/japanese_polish/config.yaml`、実行したフォルダの `./.tkn/japanese_polish/config.yaml`（どちらも任意） | 既定の呼び方、モデル、分ける大きさ、規約のフォルダを決める | CLIの中の既定値で動く（呼び方は `agy`、規約は読ませない） |
+| 書き方の規約のフォルダ | 設定の `rules_dir`（任意）。ファイルを読める呼び方でだけ使う | 整える側に、書き方の規約を読ませる | 依頼から規約の行を除いて進める |
+| 一時フォルダ | アプリが指定するscratchのフォルダ。なければOS標準一時領域 | 文書の一部だけを整えるときの、下書きの写し。CLIの作業フォルダは、CLIがOS標準一時領域に作る | OS標準一時領域に作る |
