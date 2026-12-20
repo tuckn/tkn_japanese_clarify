@@ -33,7 +33,7 @@ def parser():
     init = configs.add_parser("init", help="ユーザー設定の見本を新規作成する", **options)
     init.add_argument("--dry-run", action="store_true", help="書き込まずに確認する")
     listing = configs.add_parser("list", help="解決した設定と設定元を表示する", **options)
-    run = commands.add_parser("run", help="別のモデルに送信し、結果を比較する", **options)
+    run = commands.add_parser("run", help="外部のAIに送信し、結果を比較する", **options)
     for cmd in (listing, run):
         cmd.add_argument("--config", help="追加の設定ファイル")
         cmd.add_argument("--provider", help="呼び方の名前（初期値 agy）")
