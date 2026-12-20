@@ -8,7 +8,8 @@
 - commit、回答の言語、作業の記録など、どの作業にも効く決まりは、このSkillに書かない（AIエージェントの指示書に書く）。
 - 整える側への依頼（`src/tkn_japanese_polish/resources/request-template.md`）の答えの形（3つの目印の行）を変えるときは、`src/tkn_japanese_polish/check.py` とテストを合わせる。
 - 各AIエージェントの置き場所へ配るのは、リポジトリ `tkn-agent-harness` の `tools/deploy.py` である。配った先のSkillのフォルダを直接編集しない。ここで直してcommitしたら、配り直すかを本人に確かめる。
-- CLIかSkillの文書を変えたら、`uv run python -m unittest discover -s tests` と `uv run ruff check .` を流す。テストでは一時ホームと偽の呼び方を使い、実際の設定や整える側のCLIを使わない。
+- `src/`・`tests/`・`pyproject.toml`・`uv.lock` のどれかを変えたら、`uv run python -m unittest discover -s tests` と `uv run ruff check .` を流す。テストでは一時ホームと偽の呼び方を使い、実際の設定や整える側のCLIを使わない。
+- `src/` の外のMarkdownの文書（README、CHANGELOG、Skillの文書など）だけの変更では、テストと `ruff` を流さない。文書の中身を見るテストはないためである。差分を読み、変えたコマンド・引数・リンクが実際と合うことを確かめる。文書を見るテストを足したら、この決まりも直す。
 - テキストは、LF・BOMなしのUTF-8。
 - 作業ファイルは `.local/`（Git管理外）に置く。
 - 変更をcommitするときは、同じcommitで [CHANGELOG.md](CHANGELOG.md) に書く。pushは、本人に頼まれたときだけ行う。
