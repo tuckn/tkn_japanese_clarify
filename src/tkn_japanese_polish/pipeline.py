@@ -9,43 +9,19 @@ from time import monotonic
 from . import check, provider, split
 
 
-def verify_inputs(folder, part, request):
-    if (folder / "draft.md").read_bytes() != part or (
-        folder / "request.md"
-    ).read_bytes() != request.encode():
-        raise ValueError(f"{folder.name} の依頼または元の文章が変わりました")
-
-
-def polish_part(folder, argv, settings, rules_dir, part, request, log):
-    profile = settings["providers"][settings["provider"]]
+def polish_part(folder, runtimes, part, request, log):
     errors = []
-    conversation = None
-    current = folder
+    model = None
     for attempt in (1, 2):
         log.info("%s を処理中（%d回目）", folder.name, attempt)
-        if attempt == 2:
-            # Leave diagnostics behind and render {work_dir} for the clean retry.
-            current = folder.parent / "retry" / folder.name
-            current.mkdir(parents=True)
-            check.write_new(current / "draft.md", part)
-            check.write_new(current / "request.md", request.encode())
-        verify_inputs(current, part, request)
-        if {path.name for path in current.iterdir()} != {"draft.md", "request.md"}:
-            raise ValueError(f"{current} に依頼と元の文章以外のファイルがあります")
         try:
-            if attempt == 2:
-                argv = provider.command(profile, settings["model"], current, rules_dir, request)
-            answer, conversation = provider.invoke(
-                argv, current, profile, settings["timeout_seconds"]
-            )
-            text, questions = check.split_answer(answer)
+            answer, model = provider.generate(runtimes, request, folder, attempt, log)
+            text, questions = check.read_answer(answer)
             revised = check.encode_revision(part, text)
             break
         except (OSError, ValueError) as exc:
             errors.append(str(exc))
             log.warning("%s: %s", folder.name, exc)
-        finally:
-            verify_inputs(current, part, request)
     else:
         revised, questions = part, "なし"
     paths = check.save_answer(folder / "out", revised, questions)
@@ -53,7 +29,7 @@ def polish_part(folder, argv, settings, rules_dir, part, request, log):
         **paths,
         "attempts": attempt,
         "attemptErrors": errors,
-        "conversationId": conversation,
+        "responseModel": model,
         "fallback": len(errors) == 2,
     }
 
@@ -62,19 +38,8 @@ def run(draft, settings, log, *, work_dir, dry_run, **fields):
     start = monotonic()
     original = draft.read_bytes()
     parts = split.pieces(original, settings["max_chars"])
-    check.reject_marks(original.decode("utf-8-sig"))
-    profile = settings["providers"][settings["provider"]]
-    rules_dir, rules, rule_texts = provider.rules_for(settings, profile)
-    requests = [
-        provider.request(
-            part,
-            inline=profile["input"] == "inline",
-            rules=rules,
-            rule_texts=rule_texts,
-            **fields,
-        )
-        for part in parts
-    ]
+    rules = provider.read_rules(settings)
+    requests = [provider.request(part, rules=rules, **fields) for part in parts]
     if work_dir is not None:
         root = work_dir.expanduser().absolute()
         if root.exists() or root.is_symlink():
@@ -85,8 +50,9 @@ def run(draft, settings, log, *, work_dir, dry_run, **fields):
         root = Path(tempfile.mkdtemp(prefix="japanese-polish-")).absolute()
     info = {
         "workDir": str(root),
-        "provider": settings["provider"],
-        "model": settings["model"],
+        "genaiProfile": settings["genai_profile"],
+        "provider": settings["connection"]["provider"],
+        "model": settings["connection"]["model"],
         "dryRun": dry_run,
         "failedParts": [],
         "differences": {},
@@ -95,10 +61,6 @@ def run(draft, settings, log, *, work_dir, dry_run, **fields):
     }
     try:
         folders = [root / f"part{i:02d}" for i in range(1, len(parts) + 1)]
-        commands = [
-            provider.command(profile, settings["model"], folder, rules_dir, request)
-            for folder, request in zip(folders, requests)
-        ]
         if dry_run:
             info.update(
                 status="ok",
@@ -107,10 +69,9 @@ def run(draft, settings, log, *, work_dir, dry_run, **fields):
                         "name": folder.name,
                         "folder": str(folder),
                         "chars": len(part),
-                        "command": argv,
                         "request": request,
                     }
-                    for folder, part, argv, request in zip(folders, parts, commands, requests)
+                    for folder, part, request in zip(folders, parts, requests)
                 ],
             )
         else:
@@ -131,19 +92,14 @@ def run(draft, settings, log, *, work_dir, dry_run, **fields):
                     stop.set()
                     raise
 
-            with ThreadPoolExecutor(max_workers=settings["jobs"]) as pool:
+            workers = provider.worker_count(settings, len(parts))
+            with (
+                provider.open_runtimes(settings, workers) as runtimes,
+                ThreadPoolExecutor(max_workers=workers) as pool,
+            ):
                 futures = [
-                    pool.submit(
-                        guarded,
-                        folder,
-                        command,
-                        settings,
-                        rules_dir,
-                        part.encode(),
-                        request,
-                        log,
-                    )
-                    for folder, command, part, request in zip(folders, commands, parts, requests)
+                    pool.submit(guarded, folder, runtimes, part.encode(), request, log)
+                    for folder, part, request in zip(folders, parts, requests)
                 ]
                 reports = [future.result() for future in futures]
             if draft.read_bytes() != original or (root / "draft.md").read_bytes() != original:
@@ -167,8 +123,6 @@ def assemble(root, original, plan, reports):
             text = Path(report["questions"]).read_text(encoding="utf-8").strip()
             questions.append(f"## {name}\n\n{text}" if len(plan) > 1 else text)
     info = {"parts": plan, "failedParts": failed}
-    if len(plan) == 1:
-        info["conversationId"] = plan[0]["conversationId"]
     if len(failed) == len(plan):
         return {**info, "status": "error", "errors": ["すべての部分で整えられませんでした"]}
     revision = root / "revised.md"

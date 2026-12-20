@@ -4,7 +4,11 @@ version = "0.1.0"
 description = "日本語の文章を外部のAIで整え、変更点を確認する"
 readme = "README.md"
 requires-python = ">=3.11"
-dependencies = ["PyYAML>=6.0.2,<7"]
+dependencies = [
+  "pydantic>=2.10,<3",
+  "PyYAML>=6.0.2,<7",
+  "tkn-genai-bridge @ https://github.com/tuckn/tkn_genai_bridge/archive/7c5de45663f7f0d92d36a7b36322e5a7f962ef73.zip",
+]
 
 [project.scripts]
 tkn-japanese-polish = "tkn_japanese_polish.cli:main"
@@ -12,6 +16,9 @@ tkn-japanese-polish = "tkn_japanese_polish.cli:main"
 [build-system]
 requires = ["hatchling>=1.26"]
 build-backend = "hatchling.build"
+
+[tool.hatch.metadata]
+allow-direct-references = true
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/tkn_japanese_polish"]

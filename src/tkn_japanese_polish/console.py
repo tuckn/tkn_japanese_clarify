@@ -40,13 +40,15 @@ class Formatter(logging.Formatter):
 
 def logger(quiet=False, verbose=False) -> logging.Logger:
     logging.addLevelName(SUCCESS, "SUCCESS")
-    log = logging.getLogger("japanese_polish")
-    log.setLevel(logging.ERROR if quiet else logging.DEBUG if verbose else logging.INFO)
-    log.propagate = False
-    log.handlers.clear()
     handler = logging.StreamHandler(sys.stderr)
     handler.setFormatter(Formatter(color_enabled(sys.stderr)))
-    log.addHandler(handler)
+    # GenAI Bridge warns, for example, about a temporary folder that it cannot remove.
+    for name in ("tkn_genai_bridge", "japanese_polish"):
+        log = logging.getLogger(name)
+        log.setLevel(logging.ERROR if quiet else logging.DEBUG if verbose else logging.INFO)
+        log.propagate = False
+        log.handlers.clear()
+        log.addHandler(handler)
     return log
 
 

@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- 整える側のAIを、特定のモデルに限らない形にした（2026-12-21。本人の決定）。AIの呼び出しを、自作のコードから共通のパッケージ [Tkn GenAI Bridge](https://github.com/tuckn/tkn_genai_bridge) に替え、Codex、Claude Code、GitHub Copilot、Antigravity、Ollama、Azure OpenAIを、同じ書き方で選べるようにした。最初に選んだモデル以外でも、日本語の能力はそれほど低くないと分かったため。**前の設定とは互換性がない。**
+  - 設定の形を `schema_version: "2.0.0"` にした。`default_provider` は `genai_profile` に、`providers` は `genai_profiles` に、`timeout_seconds` は接続先ごとの項目に変わった。`1.0.x` の設定は、直し方を示して止まる。移し方は、READMEの「前の形の設定から移す」にある。
+  - 既定の接続先をなくした。文章の送り先は使う人が選ぶ。設定にも `--genai-profile` にもなければ、`run` は送る前に止まる。
+  - 引数 `--provider` を `--genai-profile` に替え、`--reasoning-effort` を足した。
+  - 整える側のAIに、利用者が外部CLIに書いた共通の指示書とSkillの一覧が渡らないようにした（Bridgeの修正による）。組み込みの `codex-default` は、そのためにCodexの隔離した呼び方（`cli.codex_isolated: true`）を使う。前の `agy`・`copilot` の呼び方では、外部CLIによっては、これらが渡っていた。
+  - 書き方の規約は、どの接続先にも、全文を依頼文に貼って渡す。前の `agy` のように、規約のフォルダを読ませることはしない。
+  - 整える側の答えを、目印の3行で区切る形からJSON（`revised`・`questions`）に変えた。`check --answer` が読むのも、この形のJSONになった。元の文章に `=====REVISED=====` などの行があっても、整えられる。問いは、箇条書きで `questions.md` に入る。
+  - 結果のJSONから `conversationId` と、`--dry-run` の `command` をなくし、`genaiProfile` と、部分ごとの `responseModel` を足した。トークンの数などの記録は、部分のフォルダの `generation-*.json` に残す。
+  - 外部CLIの引数を設定に書く機能（`command`・`input`・`response_key`・`conversation_id_key`）をなくした。
+  - 依頼文を外部CLIの引数に入れなくなったので、Windowsの引数の長さの上限で止まることがなくなった。
+  - 実行したフォルダの設定でできることを、接続先を名前で選ぶことと、既にある接続先の `model`・`reasoning_effort`・`timeout_seconds` を変えることに絞った。
+  - Skill `polish-japanese-writing` を、上の変更に合わせた。新しいSkillは `--genai-profile` を使うので、CLIを先に入れ直し、設定を書き直してから、Skillを配り直す。
+  - READMEなどで「プロバイダー」と呼んでいたものを、「接続先」と呼ぶことにした。
 - 整える前の文章を「元の文章」、`agy`・`copilot` などの呼び出し先を「プロバイダー」と呼ぶように改めた（本人の決定）。前の「下書き」は、公開済みの文章には使えないように読め、「呼び方」は、名前の意味にも取れたため。README、Skillの文書、`AGENTS.md`、`--help`、エラーと注意の文言をそろえた。
   - 引数 `--draft` を `--source` に改めた。前の `--draft` も、同じ意味で使える。
   - 作業フォルダの中のファイル名 `draft.md`、結果のJSONのキー、整える側への依頼文は変えていない。

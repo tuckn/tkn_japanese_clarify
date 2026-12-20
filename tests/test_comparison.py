@@ -98,9 +98,13 @@ class ComparisonTest(unittest.TestCase):
 
     def test_blank_lines(self):
         body = "\n\n本文\n\n\n"
-        response = f"=====REVISED=====\n{body}=====QUESTIONS=====\nなし\n=====END====="
-        self.assertEqual(check.split_answer(response)[0], body)
+        self.assertEqual(check.read_answer({"revised": body, "questions": []})[0], body)
+        self.assertEqual(check.encode_revision(body.encode(), body), body.encode())
+
+    def test_the_end_and_the_newlines_follow_the_source(self):
         self.assertEqual(check.encode_revision(b"abc", "abc\n"), b"abc")
+        self.assertEqual(check.encode_revision(b"abc\r\n", "abc"), b"abc\r\n")
+        self.assertEqual(check.encode_revision(b"a\nb\n", "a\r\nb\r\n"), b"a\nb\n")
 
     def test_empty_and_unterminated_by_newline_frontmatter(self):
         for text in ("---\n---\n", "---\n---", "---\na: x\n---"):

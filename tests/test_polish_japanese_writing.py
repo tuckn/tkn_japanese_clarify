@@ -40,8 +40,8 @@ tool run --all
 """
 
 
-def answer(revised: str, questions: str = "なし") -> str:
-    return f"前置き\n=====REVISED=====\n{revised}=====QUESTIONS=====\n{questions}\n=====END=====\n"
+def answer(revised: str, *questions: str) -> str:
+    return json.dumps({"revised": revised, "questions": questions}, ensure_ascii=False)
 
 
 class CheckPolishTest(unittest.TestCase):
@@ -94,7 +94,7 @@ class CheckPolishTest(unittest.TestCase):
             .replace("| 上限 | 24,000 |\n", "")
         )
         code, report = self.check_files(
-            DRAFT.encode("utf-8"), answer(revised, "- 「出力先」はどこか")
+            DRAFT.encode("utf-8"), answer(revised, "「出力先」はどこか")
         )
         self.assertEqual((code, report["status"], report["hasQuestions"]), (0, "review", True))
         differences = report["differences"]
@@ -263,23 +263,30 @@ class CheckPolishTest(unittest.TestCase):
         # Kanji numerals are not digits: turning them into digits is reported.
         self.assertEqual(report["differences"], {"numbers": {"missing": [], "added": ["1", "2"]}})
 
-    def test_json_answers_of_both_clis_are_read(self):
-        for key in ("response", "result"):
-            with self.subTest(key=key):
-                code, report = self.check_files(
-                    DRAFT.encode("utf-8"),
-                    json.dumps({key: answer(DRAFT)}),
-                    self.root / f"out-{key}",
-                )
+    def test_questions_become_a_list(self):
+        for questions, expected in (
+            ((), "なし\n"),
+            (("なし",), "なし\n"),
+            (("誰が？", " 何を？\n例：表 "), "- 誰が？\n- 何を？\n  例：表\n"),
+        ):
+            with self.subTest(questions=questions):
+                out = self.root / f"out-{len(expected)}-{len(questions)}"
+                code, report = self.check_files(DRAFT.encode(), answer(DRAFT, *questions), out)
                 self.assertEqual((code, report["status"]), (0, "ok"))
+                self.assertEqual(report["hasQuestions"], expected != "なし\n")
+                self.assertEqual((out / "questions.md").read_bytes(), expected.encode())
 
     def test_bad_answers_stop(self):
         cases = {
-            "no markers": "整えました。\n",
-            "twice": answer(DRAFT) + answer(DRAFT),
-            "out of order": "=====QUESTIONS=====\nなし\n=====REVISED=====\n本文\n=====END=====\n",
-            "empty": answer(""),
-            "json without the answer": json.dumps({"status": "SUCCESS"}),
+            "not JSON": "整えました。\n",
+            "not an object": "[]",
+            "no revised": json.dumps({"questions": []}),
+            "revised is not text": json.dumps({"revised": 1, "questions": []}),
+            "no questions": json.dumps({"revised": DRAFT}),
+            "questions are not text": json.dumps({"revised": DRAFT, "questions": [1]}),
+            "empty": answer(" \n"),
+            "unknown item": json.dumps({"revised": DRAFT, "questions": [], "note": ""}),
+            "duplicate key": '{"revised": "a", "revised": "b", "questions": []}',
         }
         for name, text in cases.items():
             with self.subTest(case=name):

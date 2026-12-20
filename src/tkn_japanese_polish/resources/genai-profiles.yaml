@@ -1,0 +1,20 @@
+# model が空欄なら、その外部CLIの既定のモデルを使う。
+codex-default:
+  provider: codex
+  model:
+  timeout_seconds: 600
+  # codex exec cannot leave out the user's AGENTS.md, so use the isolated thread.
+  cli:
+    codex_isolated: true
+claude-default:
+  provider: claude-code
+  model:
+  timeout_seconds: 600
+copilot-default:
+  provider: github-copilot
+  model:
+  timeout_seconds: 600
+antigravity-default:
+  provider: antigravity
+  model:
+  timeout_seconds: 600

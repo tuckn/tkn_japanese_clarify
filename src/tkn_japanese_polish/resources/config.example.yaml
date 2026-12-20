@@ -1,14 +1,22 @@
-schema_version: "1.0.0"
-default_provider: agy
+schema_version: "2.0.0"
+
+# 使う接続先の名前。組み込みは codex-default、claude-default、copilot-default、antigravity-default。
+# 空欄のままなら、run のたびに --genai-profile で指定する。
+genai_profile:
+
 max_chars: 3000
 jobs: 4
-timeout_seconds: 600
 rules_dir:
 rules_files:
   - japanese-terms.md
   - markdown-style.md
 
-# モデルだけを変える例。使うときはコメントを外します。
-# providers:
-#   copilot:
+# 組み込みの接続先を変える・接続先を足す例。使うときはコメントを外す。
+# genai_profiles:
+#   codex-default:
 #     model: example-model
+#     reasoning_effort: high
+#   my-local:
+#     provider: ollama
+#     model: example-local-model
+#     local_only: true

@@ -6,7 +6,6 @@ import unicodedata
 from collections import Counter
 from pathlib import Path
 
-MARKS = ("=====REVISED=====", "=====QUESTIONS=====", "=====END=====")
 # A fence may be indented in a list item, follow its marker or sit in a quote: "    ```", "- ```", "> ```".
 FENCE_RE = re.compile(r"^[\s>]*(?:(?:[-*+]|\d+[.)])\s+)?(`{3,}|~{3,})(.*)$")
 LIST_MARKER_RE = re.compile(r"([-+*]|[0-9]{1,9}[.)])( +|$)")
@@ -41,48 +40,29 @@ FRONTMATTER_RE = re.compile(r"\A---\n.*?^---(?:\n|\Z)", re.DOTALL | re.MULTILINE
 LENGTH_RANGE = (0.7, 1.3)  # outside this, the model probably cut or added content
 
 
-def answer_text(raw: str) -> str:
-    """The model's answer: the "response" (agy) or "result" (claude) of a JSON object, or the text itself."""
-    try:
-        data = json.loads(raw)
-    except ValueError:
-        return raw
-    if isinstance(data, dict):
-        for key in ("response", "result"):
-            if isinstance(data.get(key), str):
-                return data[key]
-        raise ValueError('the answer JSON has neither "response" nor "result" as a string')
-    return raw
+def unique_keys(pairs):
+    data = dict(pairs)
+    if len(data) != len(pairs):
+        raise ValueError("the answer has a duplicate key")
+    return data
 
 
-def reject_marks(draft: str):
-    """Stop before sending: a polished copy of such a line cannot be told from the answer's own."""
-    lines = draft.replace("\r\n", "\n").replace("\r", "\n").split("\n")
-    for number, line in enumerate(lines, 1):
-        if line.strip() in MARKS:
-            raise ValueError(
-                f"元の文章の{number}行目が、答えの目印 {line.strip()} と同じです。"
-                "文中のコードにするなど、目印だけの行にならないように書き換えてください"
-            )
-
-
-def split_answer(text: str) -> tuple[str, str]:
-    lines = text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
-    places = []
-    for mark in MARKS:
-        found = [index for index, line in enumerate(lines) if line.strip() == mark]
-        if len(found) != 1:
-            raise ValueError(
-                f"the answer must hold the line {mark} exactly once (found {len(found)})"
-            )
-        places.append(found[0])
-    if not places[0] < places[1] < places[2]:
-        raise ValueError("the marker lines are out of order")
-    revised = "\n".join(lines[places[0] + 1 : places[1]])
-    questions = "\n".join(lines[places[1] + 1 : places[2]]).strip()
+def read_answer(data) -> tuple[str, str]:
+    """The revised text and the questions as Markdown, from the JSON object of an answer."""
+    if not isinstance(data, dict):
+        raise ValueError("the answer must be a JSON object")  # noqa: TRY004 - bad data, not a bug
+    if extra := data.keys() - {"revised", "questions"}:
+        raise ValueError(f"the answer has unknown items: {', '.join(sorted(extra))}")
+    revised, questions = data.get("revised"), data.get("questions")
+    if not isinstance(revised, str):
+        raise ValueError('the answer has no string "revised"')  # noqa: TRY004
+    if not isinstance(questions, list) or any(not isinstance(item, str) for item in questions):
+        raise ValueError('the answer has no list of strings "questions"')
     if not revised.removeprefix("\ufeff").strip():
         raise ValueError("the revised text is empty")
-    return revised + "\n", questions
+    items = [item.strip() for item in questions if has_questions(item.strip())]
+    lines = ["- " + "\n  ".join(item.splitlines()) for item in items]
+    return revised, "\n".join(lines) or "なし"
 
 
 def code_ranges(lines: list[str]):
@@ -287,9 +267,11 @@ def compare_bytes(draft: bytes, revised: bytes) -> dict:
 
 
 def encode_revision(draft: bytes, text: str) -> bytes:
-    # The marker needs a line break even for a draft without a final newline.
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
     if not draft.endswith((b"\n", b"\r")):
         text = text.removesuffix("\n")
+    elif not text.endswith("\n"):
+        text += "\n"
     newline = re.search(rb"\r\n|\n|\r", draft)
     if newline:
         text = text.replace("\n", newline[0].decode())
@@ -326,6 +308,8 @@ def check(draft: Path, *, answer=None, revised=None, out_dir=None) -> dict:
     out = out_dir.resolve()
     if out == draft.resolve().parent:
         raise ValueError("--out-dir must not be the folder of the source")
-    text, questions = split_answer(answer_text(answer.read_text(encoding="utf-8-sig")))
+    text, questions = read_answer(
+        json.loads(answer.read_text(encoding="utf-8-sig"), object_pairs_hook=unique_keys)
+    )
     encoded = encode_revision(data, text)
     return {**compare_bytes(data, encoded), **save_answer(out, encoded, questions)}

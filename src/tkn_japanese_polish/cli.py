@@ -48,11 +48,12 @@ def parser():
     run = commands.add_parser("run", help="外部のAIに送信し、結果を比較する", **options)
     for cmd in (listing, run):
         cmd.add_argument("--config", help="追加の設定ファイル")
-        cmd.add_argument("--provider", help="プロバイダーの名前（初期値 agy）")
+        cmd.add_argument("--genai-profile", help="使う接続先の名前（genai_profiles の名前）")
         cmd.add_argument("--model", help="今回使うモデル")
+        cmd.add_argument("--reasoning-effort", help="今回の推論の強さ（接続先が対応する値）")
         cmd.add_argument("--max-chars", type=int, help="分割の目安の文字数（初期値 3000）")
         cmd.add_argument("--jobs", type=int, help="同時に呼ぶ数（初期値 4）")
-        cmd.add_argument("--timeout-seconds", type=int, help="1回の制限秒数（初期値 600）")
+        cmd.add_argument("--timeout-seconds", type=int, help="AIを1回呼ぶときの制限秒数")
         cmd.add_argument("--rule", action="append", help="追加の規約ファイル名（繰り返し指定可）")
     add_source(run)
     run.add_argument("--audience", required=True, help="読み手と目的")
@@ -60,14 +61,14 @@ def parser():
     run.add_argument("--terms", required=True, help="変えてはいけない用語。なければ「なし」")
     run.add_argument("--work-dir", type=Path, help="新規作成して残すフォルダ（既定は一時領域内）")
     run.add_argument(
-        "--dry-run", action="store_true", help="送信も書き込みもせず、依頼文と引数を表示"
+        "--dry-run", action="store_true", help="送信も書き込みもせず、送信先と依頼文を表示"
     )
     compare = commands.add_parser(
         "check", help="元の文章と、答えまたは修正済みの文章を比較する", **options
     )
     add_source(compare)
     target = compare.add_mutually_exclusive_group(required=True)
-    target.add_argument("--answer", type=Path, help="目印のある答え（テキストまたはJSON）")
+    target.add_argument("--answer", type=Path, help="revised と questions を持つ答えのJSON")
     target.add_argument("--revised", type=Path, help="修正済みの文章（比較のみ）")
     compare.add_argument(
         "--out-dir", type=Path, help="--answer のときだけ必須。文章と問いを新規保存"
@@ -88,13 +89,14 @@ def execute(args, log):
     settings = config.resolve(
         **{
             key: getattr(args, key)
-            for key in ("config", "provider", "model", "rule", *config.LIMITS)
+            for key in ("config", "genai_profile", "rule", *config.LIMITS, *config.OVERRIDES)
         }
     )
     log.debug("設定ファイル %d 件", len(settings["loaded"]))
     if args.command == "config":
         log.info("解決した設定を表示します")
         return settings
+    config.require_profile(settings)
     fields = {key: getattr(args, key) for key in ("audience", "document_type", "terms")}
     for key, value in fields.items():
         config.require_text(value, key)
