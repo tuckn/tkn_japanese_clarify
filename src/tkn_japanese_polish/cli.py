@@ -127,4 +127,6 @@ def main(argv=None) -> int:
         result = execute(args, log)
     except (OSError, ValueError, RuntimeError, OverflowError) as exc:
         result = {"status": "error", "errors": [str(exc)]}
+        if getattr(exc, "config_errors", None):
+            result["config_errors"] = exc.config_errors
     return console.output(result, args.command != "config" or "--json" in argv, log)

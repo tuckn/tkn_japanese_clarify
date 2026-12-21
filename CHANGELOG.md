@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## 0.2.0 - 2026-12-21
+
+これまでの変更は、版の番号を0.1.0のまま変えずに入れていた。引数と設定の形が変わっているので、版を上げて見分けられるようにした。
+
+- Skill `polish-japanese-writing` が前提にするCLIの版を、`SKILL.md` のFrontmatterの `metadata` に `requires-cli-tkn-japanese-polish: ">=0.2.0,<0.3.0"` と書いた（本人の決定）。AIエージェントは、使う前に `--version` で版を確かめる。CLIがない・下限より古い・設定の版か項目の誤りで止まるときは、設定を書き換えず、元の文章のまま進めて本人に伝える。上限以上なら、使ったうえで、Skillの写しが古いかもしれないと伝える。このSkillはCLI 0.2.0が要るので、CLIを先に入れ直してから、Skillを配り直す。
+- 設定の `schema_version` の誤り・書き忘れか、知らない項目で止まったとき、結果に `config_errors` を加えた。理由（`code`）、設定ファイル（`path`）、知らない項目の名前（`key`）、読める版の範囲（`supported_schema_versions`）を、エラーの文を読み解かずに確かめられる。`errors` と終了コード（2）は変わらない。
+- `config list` に `supported_schema_versions`（このCLIが読める設定の版の範囲。今は `>=2.0.0,<2.1.0`）を加えた。
+- CLIの版がSkillの宣言の範囲に入ることを、テスト（`tests/test_skill.py`）で確かめるようにした。`AGENTS.md` のテストを流す決まりに、`SKILL.md` を加えた。
 - 整える側のAIを、特定のモデルに限らない形にした（2026-12-21。本人の決定）。AIの呼び出しを、自作のコードから共通のパッケージ [Tkn GenAI Bridge](https://github.com/tuckn/tkn_genai_bridge) に替え、Codex、Claude Code、GitHub Copilot、Antigravity、Ollama、Azure OpenAIを、同じ書き方で選べるようにした。最初に選んだモデル以外でも、日本語の能力はそれほど低くないと分かったため。**前の設定とは互換性がない。**
   - 設定の形を `schema_version: "2.0.0"` にした。`default_provider` は `genai_profile` に、`providers` は `genai_profiles` に、`timeout_seconds` は接続先ごとの項目に変わった。`1.0.x` の設定は、直し方を示して止まる。移し方は、READMEの「前の形の設定から移す」にある。
   - 既定の接続先をなくした。文章の送り先は使う人が選ぶ。設定にも `--genai-profile` にもなければ、`run` は送る前に止まる。

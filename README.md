@@ -144,6 +144,7 @@ tkn-japanese-polish check --source article.md --revised ./polish-01/revised.md
 
 - `run` と `check` の結果は、必ず1つのJSONです。`config` の結果は `項目=値` の一覧で、`--json` を付けるとJSONになります。
 - 終了コードは、最後まで処理できれば0、エラーで止まれば2です。`status` が `review` のときも終了コードは0なので、自動処理では終了コードだけでなく `status` も確かめてください。
+- 設定ファイルの `schema_version` の誤り・書き忘れか、知らない項目で止まったときは、`errors` に加えて `config_errors` を出します。各要素は `code`、`path`（設定ファイル）、`schema_version`（書かれていた版。ない・値を読めないときは `null`）、`supported_schema_versions`（読める版の範囲）です。`code` は `schema_version_unsupported`（範囲の外）、`schema_version_invalid`（形の誤り）、`schema_version_missing`（書かれていない）、`unknown_key`（知らない項目。`key` に項目名）のどれかです。型や値の誤りでは出しません。読める版の範囲は、`config list` の `supported_schema_versions` でも確かめられます。
 - `-q` を付けると標準エラーにエラーだけを出し、`-v` を付けると診断のための情報も標準エラーに出します。この2つのオプションは同時に使えません。
 
 ### 保存してある答えを取り出して比べる
@@ -292,6 +293,7 @@ AIの呼び出しに失敗したときや、返ってきた答えが決まった
 | ---------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
 | 使う接続先が決まっていない                                                                                             | `--genai-profile` か、設定の `genai_profile` で選ぶ                  |
 | 設定が古い形（`schema_version` が `1.0.x`）                                                                            | 「[前の形の設定から移す](#前の形の設定から移す)」のとおりに書き直す |
+| 設定の `schema_version` か項目に誤りがある（`config_errors` が出る） | `config_errors` の `path` のファイルを直す。`schema_version` が読める範囲（`supported_schema_versions`）より新しければ、CLIを更新する |
 | `--work-dir` のフォルダが既にある                                                                                      | 別のフォルダを指定する                                               |
 | 規約のファイルが見つからない                                                                                           | `rules_dir` と `rules_files` の指定を直す                            |
 | 元の文章か規約に、依頼文の区切りに使う目印（`=====DRAFT=====` など）だけの行がある。どこまでが元の文章か分からなくなる | 目印の行を、文中のコードにするなどして書き換える                     |

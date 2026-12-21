@@ -1,6 +1,6 @@
 [project]
 name = "tkn-japanese-polish"
-version = "0.1.0"
+version = "0.2.0"
 description = "日本語の文章を外部のAIで整え、変更点を確認する"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -24,7 +24,7 @@ allow-direct-references = true
 packages = ["src/tkn_japanese_polish"]
 
 [tool.hatch.build.targets.sdist]
-include = ["/src", "/tests", "/CHANGELOG.md", "/uv.lock"]
+include = ["/src", "/tests", "/skills/polish-japanese-writing/SKILL.md", "/CHANGELOG.md", "/uv.lock"]
 
 [dependency-groups]
 dev = ["ruff>=0.9"]

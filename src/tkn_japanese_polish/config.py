@@ -13,6 +13,8 @@ from .check import write_new
 ROOT = files(__package__).joinpath("resources")
 RELATIVE = Path(".tkn/japanese_polish/config.yaml")
 VERSION = "2.0.0"
+# The schema versions read here, written like the Skill's requires-cli-* range.
+SUPPORTED = ">=2.0.0,<2.1.0"
 LIMITS = ("max_chars", "jobs")
 OVERRIDES = ("model", "reasoning_effort", "timeout_seconds")
 
@@ -35,18 +37,39 @@ def initialize(dry_run: bool) -> dict:
 class ConfigError(ValueError):
     """An invalid field in a settings file or CLI override."""
 
+    def __init__(self, message, reasons=(), version=None):
+        super().__init__(message)
+        # Why a file's schema_version or keys were refused, and the schema_version it has.
+        self.reasons = reasons
+        self.version = version
+        # The same reasons with the file they were found in, for the CLI's result.
+        self.config_errors = []
+
+
+def unknown_key(key) -> dict:
+    return {"code": "unknown_key", "key": key}
+
 
 class Loader(yaml.SafeLoader):
+    def construct_document(self, node):
+        for key, value in node.value if isinstance(node, yaml.MappingNode) else ():
+            quoted = isinstance(value, yaml.ScalarNode) and value.style in ("'", '"')
+            if key.value == "schema_version" and not quoted:
+                raise ConfigError(
+                    'schema_version は "2.0.0" のように引用してください',
+                    [{"code": "schema_version_invalid"}],
+                    value.value if isinstance(value, yaml.ScalarNode) else None,
+                )
+        return super().construct_document(node)
+
     def construct_mapping(self, node, deep=False):
         names = set()
-        for key, value in node.value:
+        for key, _ in node.value:
             if not isinstance(key, yaml.ScalarNode) or key.tag != "tag:yaml.org,2002:str":
                 raise ConfigError("設定のキーには文字列を指定してください")
             if key.value in names:
                 raise ConfigError(f"キーが重複しています: {key.value}")
             names.add(key.value)
-            if key.value == "schema_version" and getattr(value, "style", None) not in ("'", '"'):
-                raise ConfigError('schema_version は "2.0.0" のように引用してください')
         return super().construct_mapping(node, deep)
 
 
@@ -61,7 +84,8 @@ def mapping(value, key, allowed=None):
     if allowed is not None:
         for field in value:
             if field not in allowed:
-                raise ConfigError(f"未知の設定項目: {key}.{field}")
+                name = field if key == "config" else f"{key}.{field}"
+                raise ConfigError(f"未知の設定項目: {key}.{field}", [unknown_key(name)])
 
 
 def reject_workspace_key(key):
@@ -135,7 +159,12 @@ def connection(name, items) -> dict:
             ".".join(map(str, (where, *error["loc"]))) + ": " + error["msg"]
             for error in exc.errors(include_input=False, include_url=False)
         )
-        raise ConfigError(f"接続先の設定が不正です: {reasons}") from None
+        unknown = [
+            unknown_key(".".join(map(str, (where, *error["loc"]))))
+            for error in exc.errors(include_input=False, include_url=False)
+            if error["type"] == "extra_forbidden"
+        ]
+        raise ConfigError(f"接続先の設定が不正です: {reasons}", unknown) from None
     if profile.azure and profile.azure.auth == "token_provider":
         # It needs a callback from a Python program.
         raise ConfigError(f"{where}.azure.auth: token_provider は、このCLIでは使えません")
@@ -147,20 +176,36 @@ def read_config(text, *, workspace=False):
         data = yaml.load(text, Loader=Loader)
     except yaml.YAMLError as exc:
         raise ConfigError(f"YAMLを読めません: {exc}") from exc
-    mapping(data, "config")
-    version = data.pop("schema_version", None)
-    if isinstance(version, str) and version.startswith("1."):
+    if data is not None:
+        mapping(data, "config")
+    if not data or "schema_version" not in data:
+        raise ConfigError(
+            f'設定の先頭に schema_version: "{VERSION}" を書いてください',
+            [{"code": "schema_version_missing"}],
+        )
+    version = str(data.pop("schema_version"))
+    number = r"(0|[1-9][0-9]*)"
+    valid = re.fullmatch(rf"{number}\.{number}\.{number}", version)
+    if valid and version.startswith("1."):
         raise ConfigError(
             f"schema_version {version} の古い設定です。default_provider・providers・"
             "timeout_seconds は、genai_profile・genai_profiles に変わりました。"
             "README の「設定」を見て書き直し、schema_version を "
-            f'"{VERSION}" にしてください'
+            f'"{VERSION}" にしてください',
+            [{"code": "schema_version_unsupported"}],
+            version,
         )
-    if not isinstance(version, str) or not re.fullmatch(r"2\.0\.(0|[1-9][0-9]*)", version):
+    if not valid or not version.startswith("2.0."):
         raise ConfigError(
-            f'schema_version に対応していません。"{VERSION}"（2.0.x）を指定してください'
+            f'schema_version に対応していません。"{VERSION}"（2.0.x）を指定してください',
+            [{"code": "schema_version_unsupported" if valid else "schema_version_invalid"}],
+            version,
         )
-    validate(data, workspace=workspace)
+    try:
+        validate(data, workspace=workspace)
+    except ConfigError as exc:
+        exc.version = version
+        raise
     return version, data
 
 
@@ -179,6 +224,7 @@ def resolve(config=None, *, genai_profile=None, rule=None, **options) -> dict:
     origins = {name: dict.fromkeys(items, "default") for name, items in profiles.items()}
     loaded = []
     for source, path in paths:
+        version = None
         try:
             version, data = read_config(
                 path.read_bytes().decode("utf-8-sig"), workspace=source == "workspace"
@@ -193,7 +239,18 @@ def resolve(config=None, *, genai_profile=None, rule=None, **options) -> dict:
                 raise ConfigError(f"--config が見つかりません: {path}") from None
             continue
         except (ValueError, RuntimeError) as exc:
-            raise ConfigError(f"{path}: {exc}") from exc
+            located = ConfigError(f"{path}: {exc}")
+            written = getattr(exc, "version", None)
+            located.config_errors = [
+                {
+                    **reason,
+                    "path": str(path),
+                    "schema_version": version if written is None else written,
+                    "supported_schema_versions": SUPPORTED,
+                }
+                for reason in getattr(exc, "reasons", ())
+            ]
+            raise located from exc
         loaded.append(
             {"source": source, "path": str(path), "schema_version": version, "migrated": False}
         )
@@ -223,6 +280,7 @@ def resolve(config=None, *, genai_profile=None, rule=None, **options) -> dict:
         "sources": {**sources, "genai_profiles": origins},
         "loaded": loaded,
         "schema_version": VERSION,
+        "supported_schema_versions": SUPPORTED,
         "user_config": str(user),
     }
     if selected is None:

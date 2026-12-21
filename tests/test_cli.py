@@ -134,6 +134,7 @@ class CliTest(unittest.TestCase):
         result = self.cli(*base, "--config", extra, *options, "--timeout-seconds", "9")
         self.assertEqual([s["source"] for s in result["loaded"]], ["user", "workspace", "--config"])
         self.assertEqual(result["schema_version"], "2.0.0")
+        self.assertEqual(result["supported_schema_versions"], ">=2.0.0,<2.1.0")
         self.assertEqual(result["rules_dir"], str(self.cwd / "docs"))
         self.assertEqual((result["max_chars"], result["jobs"]), (60, 2))
         self.assertEqual(result["genai_profile"], "copilot-default")
@@ -217,6 +218,51 @@ class CliTest(unittest.TestCase):
             ("--genai-profile", "codex-default", "--timeout-seconds", "0"),
         ):
             self.assertTrue(self.cli("config", "list", "--json", *flags, code=2)["errors"])
+
+    def test_config_errors_name_the_file_and_the_reason(self):
+        self.user.parent.mkdir(parents=True)
+        profile = "genai_profiles: {codex-default: "
+        for text, version, reason in (
+            ("", None, {"code": "schema_version_missing"}),
+            ("jobs: 1", None, {"code": "schema_version_missing"}),
+            ("schema_version: 2.0", "2.0", {"code": "schema_version_invalid"}),
+            ('schema_version: "2.0"', "2.0", {"code": "schema_version_invalid"}),
+            ('schema_version: ""', "", {"code": "schema_version_invalid"}),
+            ('schema_version: "1.x"', "1.x", {"code": "schema_version_invalid"}),
+            ("schema_version: []", None, {"code": "schema_version_invalid"}),
+            ('schema_version: "1.0.0"', "1.0.0", {"code": "schema_version_unsupported"}),
+            ('schema_version: "2.1.0"\nx: 1', "2.1.0", {"code": "schema_version_unsupported"}),
+            (SCHEMA + "x: 1", "2.0.0", {"code": "unknown_key", "key": "x"}),
+            (
+                SCHEMA + profile + "{x: 1}}",
+                "2.0.0",
+                {"code": "unknown_key", "key": "genai_profiles.codex-default.x"},
+            ),
+            (
+                SCHEMA + profile + "{cli: {x: 1}}}",
+                "2.0.0",
+                {"code": "unknown_key", "key": "genai_profiles.codex-default.cli.x"},
+            ),
+            (
+                SCHEMA + profile + "{schema_version: 3.0.0}}",
+                "2.0.0",
+                {"code": "unknown_key", "key": "genai_profiles.codex-default.schema_version"},
+            ),
+            (SCHEMA + "jobs: 0", None, None),
+        ):
+            with self.subTest(text=text):
+                self.user.write_bytes(text.encode())
+                where = {
+                    "path": str(self.user),
+                    "schema_version": version,
+                    "supported_schema_versions": ">=2.0.0,<2.1.0",
+                }
+                for command in (("config", "list", "--json"), RUN):
+                    report = self.cli(*command, code=2)
+                    self.assertTrue(report["errors"])
+                    self.assertEqual(
+                        report.get("config_errors"), [{**reason, **where}] if reason else None
+                    )
 
     def test_former_settings_say_how_to_move(self):
         self.user.parent.mkdir(parents=True)
