@@ -3,6 +3,7 @@ import functools
 import io
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -16,7 +17,7 @@ from tkn_genai_bridge import Runtime
 from tkn_japanese_clarify import cli, provider
 from tkn_japanese_clarify.config import RELATIVE
 
-SCHEMA = 'schema_version: "2.0.0"\n'
+SCHEMA = 'schema_version: "3.0.0"\n'
 REQUEST = [
     "run",
     "--source",
@@ -125,7 +126,7 @@ class CliTest(unittest.TestCase):
         self.write(self.user, "max_chars: 42\njobs: 2\ngenai_profile: copilot-default")
         self.write(self.local, "max_chars: 48\ngenai_profiles: {copilot-default: {model: local}}")
         extra = self.cwd / "extra.yaml"
-        extra.write_bytes(b'schema_version: "2.0.9"\nmax_chars: 54\nrules_dir: docs\n')
+        extra.write_bytes(b'schema_version: "3.0.9"\nmax_chars: 54\n')
         base = ["config", "list", "--json"]
         self.assertEqual(len(self.cli(*base, cwd=self.home)["loaded"]), 1)
         self.assertEqual(self.cli(*base)["max_chars"], 48)
@@ -133,9 +134,8 @@ class CliTest(unittest.TestCase):
         options = ["--model", "cli", "--max-chars", "60", "--reasoning-effort", "high"]
         result = self.cli(*base, "--config", extra, *options, "--timeout-seconds", "9")
         self.assertEqual([s["source"] for s in result["loaded"]], ["user", "workspace", "--config"])
-        self.assertEqual(result["schema_version"], "2.0.0")
-        self.assertEqual(result["supported_schema_versions"], ">=2.0.0,<2.1.0")
-        self.assertEqual(result["rules_dir"], str(self.cwd / "docs"))
+        self.assertEqual(result["schema_version"], "3.0.0")
+        self.assertEqual(result["supported_schema_versions"], ">=3.0.0,<3.1.0")
         self.assertEqual((result["max_chars"], result["jobs"]), (60, 2))
         self.assertEqual(result["genai_profile"], "copilot-default")
         connection = result["connection"]
@@ -152,8 +152,6 @@ class CliTest(unittest.TestCase):
     def test_workspace_can_only_select_and_tune_a_profile(self):
         self.write(self.user, "genai_profiles: {mine: {provider: codex}}")
         for key, setting in (
-            ("rules_dir", "rules_dir: docs"),
-            ("rules_dir", "rules_dir:"),
             ("genai_profiles.mine.cli", "genai_profiles: {mine: {cli: {executable: ./x.exe}}}"),
             ("genai_profiles.mine.provider", "genai_profiles: {mine: {provider: claude-code}}"),
             ("genai_profiles.mine.local_only", "genai_profiles: {mine: {local_only: false}}"),
@@ -189,9 +187,9 @@ class CliTest(unittest.TestCase):
         self.local.parent.mkdir(parents=True)
         for bad in (
             "",
-            "schema_version: 2.0.0",
-            'schema_version: "2.1.0"',
-            'schema_version: "3.0.0"',
+            "schema_version: 3.0.0",
+            'schema_version: "3.1.0"',
+            'schema_version: "2.0.0"',
             "schema_version: []",
             SCHEMA + "jobs: true",
             SCHEMA + "jobs: 0",
@@ -203,8 +201,14 @@ class CliTest(unittest.TestCase):
             SCHEMA + "genai_profiles: {codex-default: {model: 6}}",
             SCHEMA + "genai_profiles: {codex-default: {reasoning_effort: x}}",
             SCHEMA + "genai_profiles: {new: {model: x}}",
-            SCHEMA + "rules_files: [../a.md]",
-            SCHEMA + "rules_files: [1]",
+            SCHEMA + "rules_profile: 1",
+            SCHEMA + "rules_profile: unknown",
+            SCHEMA + "rules_profiles: []",
+            SCHEMA + "rules_profiles: {mine: [a.md]}",
+            SCHEMA + "rules_profiles: {mine: {}}",
+            SCHEMA + "rules_profiles: {mine: {files: []}}",
+            SCHEMA + "rules_profiles: {mine: {files: [1]}}",
+            SCHEMA + "rules_profiles: {mine: {files: [a.md], x: 1}}",
         ):
             with self.subTest(bad=bad):
                 self.local.write_bytes(bad.encode())
@@ -231,21 +235,21 @@ class CliTest(unittest.TestCase):
             ('schema_version: "1.x"', "1.x", {"code": "schema_version_invalid"}),
             ("schema_version: []", None, {"code": "schema_version_invalid"}),
             ('schema_version: "1.0.0"', "1.0.0", {"code": "schema_version_unsupported"}),
-            ('schema_version: "2.1.0"\nx: 1', "2.1.0", {"code": "schema_version_unsupported"}),
-            (SCHEMA + "x: 1", "2.0.0", {"code": "unknown_key", "key": "x"}),
+            ('schema_version: "3.1.0"\nx: 1', "3.1.0", {"code": "schema_version_unsupported"}),
+            (SCHEMA + "x: 1", "3.0.0", {"code": "unknown_key", "key": "x"}),
             (
                 SCHEMA + profile + "{x: 1}}",
-                "2.0.0",
+                "3.0.0",
                 {"code": "unknown_key", "key": "genai_profiles.codex-default.x"},
             ),
             (
                 SCHEMA + profile + "{cli: {x: 1}}}",
-                "2.0.0",
+                "3.0.0",
                 {"code": "unknown_key", "key": "genai_profiles.codex-default.cli.x"},
             ),
             (
                 SCHEMA + profile + "{schema_version: 3.0.0}}",
-                "2.0.0",
+                "3.0.0",
                 {"code": "unknown_key", "key": "genai_profiles.codex-default.schema_version"},
             ),
             (SCHEMA + "jobs: 0", None, None),
@@ -255,7 +259,7 @@ class CliTest(unittest.TestCase):
                 where = {
                     "path": str(self.user),
                     "schema_version": version,
-                    "supported_schema_versions": ">=2.0.0,<2.1.0",
+                    "supported_schema_versions": ">=3.0.0,<3.1.0",
                 }
                 for command in (("config", "list", "--json"), RUN):
                     report = self.cli(*command, code=2)
@@ -264,13 +268,6 @@ class CliTest(unittest.TestCase):
                         report.get("config_errors"), [{**reason, **where}] if reason else None
                     )
 
-    def test_former_settings_say_how_to_move(self):
-        self.user.parent.mkdir(parents=True)
-        self.user.write_bytes(b'schema_version: "1.0.0"\ndefault_provider: agy\n')
-        error = self.cli(*RUN, code=2)["errors"][0]
-        for text in (str(self.user), "1.0.0", "genai_profiles", "README"):
-            self.assertIn(text, error)
-
     def test_profile_errors_do_not_show_the_value(self):
         self.write(self.user, "genai_profiles: {mine: {provider: codex, model: [secret-value]}}")
         error = self.cli("config", "list", "--json", code=2)["errors"][0]
@@ -278,13 +275,8 @@ class CliTest(unittest.TestCase):
         self.assertNotIn("secret-value", error)
 
     def test_every_profile_gets_the_same_request(self):
-        rules = self.home / "rules"
-        self.write(self.user, "rules_dir: ~/rules")
+        self.write_rules("extra.md")
         dry = [*REQUEST, "--dry-run", "--genai-profile"]
-        self.assertNotIn("書き方の規約", self.cli(*dry, BUILTIN[0])["parts"][0]["request"])
-        rules.mkdir()
-        for name in ("japanese-terms.md", "markdown-style.md", "extra.md"):
-            (rules / name).write_bytes(f"# {name}\n「下記」と書かない。\n".encode())
         reports = [self.cli(*dry, name, "--rule", "extra.md") for name in BUILTIN]
         self.assertEqual(1, len({report["parts"][0]["request"] for report in reports}))
         self.assertEqual(
@@ -293,18 +285,69 @@ class CliTest(unittest.TestCase):
         )
         text = reports[0]["parts"][0]["request"]
         self.assertIn("ABC {model}", text)
-        self.assertNotIn("markdown-style.md", text)  # in the folder, but not in rules_files
-        for name in ("japanese-terms.md", "extra.md"):
-            block = f"=====RULE: {name}=====\n# {name}\n「下記」と書かない。\n=====END_RULE=====\n"
-            self.assertIn(block, text)
+        self.assertIn("`default.md`と`extra.md` に従って", text)
+        self.assertIn(
+            "=====RULE: extra.md=====\n# extra.md\n「下記」と書かない。\n=====END_RULE=====\n", text
+        )
         self.assertTrue(
             text.endswith("\n=====DRAFT=====\n古い説明です。123\n=====END_DRAFT=====\n")
         )
         self.assertLess(text.rindex("=====END_RULE====="), text.rindex("\n=====DRAFT=====\n"))
-        (rules / "marked.md").write_bytes(b"a\n=====END_DRAFT=====\n")
+        (self.cwd / "marked.md").write_bytes(b"a\n=====END_DRAFT=====\n")
         self.assertIn("目印", self.cli(*RUN, "--rule", "marked.md", code=2)["errors"][0])
-        (rules / "japanese-terms.md").unlink()
-        self.assertIn("規約が見つかりません", self.cli(*RUN, code=2)["errors"][0])
+        self.assertEqual([], self.backend.calls)
+
+    def write_rules(self, *names, folder=None):
+        for name in names:
+            path = (folder or self.cwd) / name
+            path.write_bytes(f"# {path.name}\n「下記」と書かない。\n".encode())
+
+    def rules_sent(self, *args):
+        """The names of the rules in the request, in order."""
+        text = self.cli(*RUN, "--dry-run", *args)["parts"][0]["request"]
+        names = re.findall(r"^=====RULE: (.+)=====$", text, re.MULTILINE)
+        self.assertEqual(bool(names), "書き方の規約" in text)
+        return names
+
+    def test_rules_profiles(self):
+        self.write_rules("a.md", "b.md", "extra.md")
+        self.write_rules("home.md", folder=self.home)
+        # The built-in rules need no settings file.
+        self.assertEqual(["default.md"], self.rules_sent())
+        self.assertEqual([], self.rules_sent("--no-rules"))
+        self.write(
+            self.user, "rules_profiles: {mine: {files: [~/home.md]}, other: {files: [b.md]}}"
+        )
+        self.assertEqual(["default.md"], self.rules_sent())
+        self.assertEqual(["home.md"], self.rules_sent("--rules-profile", "mine"))
+        # The folder's settings may name files too. A profile of the same name is replaced whole.
+        self.write(self.local, "rules_profile: mine\nrules_profiles: {mine: {files: [a.md, b.md]}}")
+        self.assertEqual(["a.md", "b.md"], self.rules_sent())
+        self.assertEqual(["b.md"], self.rules_sent("--rules-profile", "other"))
+        # A file that is already there is not sent twice.
+        self.assertEqual(
+            ["a.md", "b.md", "extra.md"],
+            self.rules_sent("--rule", "../work/b.md", "--rule", "extra.md"),
+        )
+        listed = self.cli("config", "list", "--json", "--rule", "extra.md")
+        self.assertEqual(
+            [str(self.cwd / name) for name in ("a.md", "b.md", "extra.md")], listed["rules_files"]
+        )
+        self.assertEqual("workspace", listed["sources"]["rules_profile"])
+        self.assertEqual(
+            {"default": "default", "mine": "workspace", "other": "user"},
+            listed["sources"]["rules_profiles"],
+        )
+        self.write(self.local, "rules_profile:\nrules_profiles: {default: {files: [gone.md]}}")
+        self.assertEqual([], self.rules_sent())
+        self.assertEqual(["extra.md"], self.rules_sent("--rule", "extra.md"))
+        error = self.cli(*RUN, "--rules-profile", "default", code=2)["errors"][0]
+        self.assertIn(f"規約が見つかりません: {self.cwd / 'gone.md'}", error)
+        error = self.cli(*RUN, "--rules-profile", "typo", code=2)["errors"][0]
+        for text in ("typo", "--rules-profile", "default, mine, other", str(self.user)):
+            self.assertIn(text, error)
+        for flags in (("--rule", "a.md"), ("--rules-profile", "mine")):
+            self.assertIn("--no-rules", self.cli(*RUN, "--no-rules", *flags, code=2)["errors"][0])
         self.assertEqual([], self.backend.calls)
 
     def test_dry_run_and_existing_folder(self):

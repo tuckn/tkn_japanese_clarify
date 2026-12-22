@@ -26,23 +26,21 @@ ANSWER_SCHEMA = {
 }
 
 
-def read_rules(settings) -> dict[str, str]:
-    """The rule texts by name. Every provider gets them inside the request."""
-    folder = settings["rules_dir"]
-    if not folder or not Path(folder).is_dir():
-        return {}
-    texts = {}
-    for name in settings["rules_files"]:
-        path = Path(folder) / name
+def read_rules(settings) -> list[tuple[str, str]]:
+    """The names and texts of the rules. Every provider gets them inside the request."""
+    texts = []
+    for path in map(Path, settings["rules_files"]):
         if not path.is_file():
             raise ValueError(f"規約が見つかりません: {path}")
         try:
             text = path.read_text(encoding="utf-8-sig")
         except UnicodeDecodeError:
             raise ValueError(f"規約がUTF-8ではありません: {path}") from None
+        if path.name.splitlines() != [path.name]:  # possible on Linux; it could forge a mark
+            raise ValueError(f"規約のファイル名に改行があります: {path}")
         if has_mark(text):
-            raise ValueError(f"規約に埋め込み用の目印があります: {name}")
-        texts[name] = text
+            raise ValueError(f"規約に埋め込み用の目印があります: {path}")
+        texts.append((path.name, text))
     return texts
 
 
@@ -61,11 +59,7 @@ def request(part, *, rules, audience, document_type, terms):
         template = "".join(
             line for line in template.splitlines(keepends=True) if "{rules}" not in line
         )
-    labels = {
-        "japanese-terms.md": "（言葉の使い分け）",
-        "markdown-style.md": "（Markdownの書き方）",
-    }
-    names = "と".join(f"`{name}`{labels.get(name, '')}" for name in rules)
+    names = "と".join(f"`{name}`" for name, _ in rules)
     text = template.format(rules=names, audience=audience, document_type=document_type, terms=terms)
     # The newlines of the source come back in check.encode_revision.
     draft = part.removeprefix("\ufeff").replace("\r\n", "\n").replace("\r", "\n")
@@ -74,7 +68,7 @@ def request(part, *, rules, audience, document_type, terms):
             "元の文章に埋め込み用の目印（=====DRAFT===== など）だけの行があります。"
             "文中のコードにするなど、目印だけの行にならないように書き換えてください"
         )
-    blocks = [(RULE_OPEN.format(name), body, RULE_CLOSE) for name, body in rules.items()]
+    blocks = [(RULE_OPEN.format(name), body, RULE_CLOSE) for name, body in rules]
     for opening, body, closing in [*blocks, (DRAFT_MARKS[0], draft, DRAFT_MARKS[1])]:
         text += f"\n{opening}\n{body}" + ("" if body.endswith("\n") else "\n") + closing + "\n"
     return text

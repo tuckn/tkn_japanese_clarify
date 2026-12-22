@@ -1,4 +1,4 @@
-schema_version: "2.0.0"
+schema_version: "3.0.0"
 
 # 使う接続先の名前。組み込みは codex-default、claude-default、copilot-default、antigravity-default。
 # 空欄のままなら、run のたびに --genai-profile で指定する。
@@ -6,9 +6,20 @@ genai_profile:
 
 max_chars: 3000
 jobs: 4
-rules_dir:
-rules_files:
-  - japanese-terms.md
+
+# 整える側のAIに従わせる、書き方の規約の組の名前。null にすると、規約を送らない。
+# 規約は、分けた部分ごとに全文を送る。組み込みは default（短い規約が1つ）。
+rules_profile: default
+
+# 組み込みの default を差し替える・規約の組を足す例。使うときはコメントを外す。
+# rules_profiles:
+#   default:
+#     files:
+#       - 'C:\path\to\my-rules.md'
+#   readme:
+#     files:
+#       - 'C:\path\to\my-rules.md'
+#       - 'C:\path\to\readme-rules.md'
 
 # 組み込みの接続先を変える・接続先を足す例。使うときはコメントを外す。
 # genai_profiles:

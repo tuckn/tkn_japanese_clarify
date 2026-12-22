@@ -1,8 +1,9 @@
 """Read and validate each source before combining settings."""
 
+import os
 import re
 from importlib.resources import files
-from pathlib import Path, PureWindowsPath
+from pathlib import Path
 
 import yaml
 from pydantic import ValidationError
@@ -12,9 +13,10 @@ from .check import write_new
 
 ROOT = files(__package__).joinpath("resources")
 RELATIVE = Path(".tkn/japanese_clarify/config.yaml")
-VERSION = "2.0.0"
+DEFAULT_RULES = files(__package__).joinpath("rules_profiles", "default.md")
+VERSION = "3.0.0"
 # The schema versions read here, written like the Skill's requires-cli-* range.
-SUPPORTED = ">=2.0.0,<2.1.0"
+SUPPORTED = ">=3.0.0,<3.1.0"
 LIMITS = ("max_chars", "jobs")
 OVERRIDES = ("model", "reasoning_effort", "timeout_seconds")
 
@@ -56,7 +58,7 @@ class Loader(yaml.SafeLoader):
             quoted = isinstance(value, yaml.ScalarNode) and value.style in ("'", '"')
             if key.value == "schema_version" and not quoted:
                 raise ConfigError(
-                    'schema_version は "2.0.0" のように引用してください',
+                    f'schema_version は "{VERSION}" のように引用してください',
                     [{"code": "schema_version_invalid"}],
                     value.value if isinstance(value, yaml.ScalarNode) else None,
                 )
@@ -98,28 +100,25 @@ def reject_workspace_key(key):
 
 def validate(values, *, workspace=False):
     mapping(
-        values, "config", (*LIMITS, "genai_profile", "rules_dir", "rules_files", "genai_profiles")
+        values,
+        "config",
+        (*LIMITS, "genai_profile", "genai_profiles", "rules_profile", "rules_profiles"),
     )
     for key in LIMITS:
         if key in values and (type(values[key]) is not int or values[key] < 1):
             raise ConfigError(f"{key} には1以上の整数を指定してください")
-    if values.get("genai_profile") is not None:
-        require_text(values["genai_profile"], "genai_profile")
-    if workspace and "rules_dir" in values:
-        reject_workspace_key("rules_dir")
-    if values.get("rules_dir") is not None:
-        require_text(values["rules_dir"], "rules_dir")
-    rules = values.get("rules_files", [])
-    if not isinstance(rules, list):
-        raise ConfigError("rules_files にはファイル名のリストを指定してください")
-    for name in rules:
-        require_text(name, "rules_files")
-        if (
-            PureWindowsPath(name).name != name
-            or name in (".", "..")
-            or re.search(r"[\r\n\x60:]", name)
-        ):
-            raise ConfigError(f"規約はファイル名だけを指定してください: {name}")
+    for key in ("genai_profile", "rules_profile"):
+        if values.get(key) is not None:
+            require_text(values[key], key)
+    rules = values.get("rules_profiles", {})
+    mapping(rules, "rules_profiles")
+    for name, items in rules.items():
+        where = f"rules_profiles.{name}"
+        mapping(items, where, ("files",))
+        if not isinstance(items.get("files"), list) or not items["files"]:
+            raise ConfigError(f"{where}.files には規約のファイルのパスのリストを指定してください")
+        for path in items["files"]:
+            require_text(path, f"{where}.files")
     profiles = values.get("genai_profiles", {})
     mapping(profiles, "genai_profiles")
     for name, items in profiles.items():
@@ -186,18 +185,9 @@ def read_config(text, *, workspace=False):
     version = str(data.pop("schema_version"))
     number = r"(0|[1-9][0-9]*)"
     valid = re.fullmatch(rf"{number}\.{number}\.{number}", version)
-    if valid and version.startswith("1."):
+    if not valid or not version.startswith("3.0."):
         raise ConfigError(
-            f"schema_version {version} の古い設定です。default_provider・providers・"
-            "timeout_seconds は、genai_profile・genai_profiles に変わりました。"
-            "README の「設定」を見て書き直し、schema_version を "
-            f'"{VERSION}" にしてください',
-            [{"code": "schema_version_unsupported"}],
-            version,
-        )
-    if not valid or not version.startswith("2.0."):
-        raise ConfigError(
-            f'schema_version に対応していません。"{VERSION}"（2.0.x）を指定してください',
+            f'schema_version に対応していません。"{VERSION}"（3.0.x）を指定してください',
             [{"code": "schema_version_unsupported" if valid else "schema_version_invalid"}],
             version,
         )
@@ -209,7 +199,11 @@ def read_config(text, *, workspace=False):
     return version, data
 
 
-def resolve(config=None, *, genai_profile=None, rule=None, **options) -> dict:
+def resolve(
+    config=None, *, genai_profile=None, rules_profile=None, no_rules=False, rule=None, **options
+) -> dict:
+    if no_rules and (rules_profile is not None or rule):
+        raise ConfigError("--no-rules は、--rules-profile・--rule と同時に指定できません")
     user = Path.home() / RELATIVE
     local = Path.cwd() / RELATIVE
     paths = [("user", user)]
@@ -222,6 +216,8 @@ def resolve(config=None, *, genai_profile=None, rule=None, **options) -> dict:
     profiles = yaml.safe_load(ROOT.joinpath("genai-profiles.yaml").read_text(encoding="utf-8"))
     sources = dict.fromkeys(values, "default")
     origins = {name: dict.fromkeys(items, "default") for name, items in profiles.items()}
+    rules = {"default": {"files": [str(DEFAULT_RULES)]}}
+    rules_origins = dict.fromkeys(rules, "default")
     loaded = []
     for source, path in paths:
         version = None
@@ -234,6 +230,10 @@ def resolve(config=None, *, genai_profile=None, rule=None, **options) -> dict:
                 profiles[name] = merge(profiles.get(name, {}), items)
                 connection(name, profiles[name])
                 origins.setdefault(name, {}).update(dict.fromkeys(items, source))
+            # A rules profile is replaced as a whole, so that its files can also be taken away.
+            found = data.pop("rules_profiles", {})
+            rules.update(found)
+            rules_origins.update(dict.fromkeys(found, source))
         except FileNotFoundError:
             if source == "--config":
                 raise ConfigError(f"--config が見つかりません: {path}") from None
@@ -264,12 +264,24 @@ def resolve(config=None, *, genai_profile=None, rule=None, **options) -> dict:
         if options.get(key) is not None:
             values[key] = options[key]
             sources[key] = "--" + key.replace("_", "-")
-    if rule:
-        values["rules_files"] = list(dict.fromkeys([*values["rules_files"], *rule]))
-        sources["rules_files"] += " + --rule"
+    if rules_profile is not None:
+        require_text(rules_profile, "--rules-profile")
+        values["rules_profile"], sources["rules_profile"] = rules_profile, "--rules-profile"
+    if no_rules:
+        values["rules_profile"], sources["rules_profile"] = None, "--no-rules"
     validate(values)
-    if values["rules_dir"]:
-        values["rules_dir"] = str(Path(values["rules_dir"]).expanduser().absolute())
+    chosen = values["rules_profile"]
+    if chosen is not None and chosen not in rules:
+        raise ConfigError(
+            f"規約の組 {chosen!r} ({sources['rules_profile']}) は未定義です。"
+            f"候補: {', '.join(rules)}。設定: {'、'.join(entry['path'] for entry in loaded) or 'なし'}。"
+            "rules_profiles に追加してください"
+        )
+    for path in rule or ():
+        require_text(path, "--rule")
+    paths = [*(rules[chosen]["files"] if chosen is not None else ()), *(rule or ())]
+    # Without touching the files: config list only shows where they are.
+    paths = [os.path.abspath(Path(path).expanduser()) for path in paths]
 
     selected = values["genai_profile"]
     overrides = {key: options[key] for key in OVERRIDES if options.get(key) is not None}
@@ -277,7 +289,9 @@ def resolve(config=None, *, genai_profile=None, rule=None, **options) -> dict:
         **values,
         "connection": None,
         "genai_profiles": profiles,
-        "sources": {**sources, "genai_profiles": origins},
+        "rules_profiles": rules,
+        "rules_files": list(dict.fromkeys(paths)),  # what this run sends
+        "sources": {**sources, "genai_profiles": origins, "rules_profiles": rules_origins},
         "loaded": loaded,
         "schema_version": VERSION,
         "supported_schema_versions": SUPPORTED,

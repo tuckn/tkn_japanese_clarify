@@ -54,7 +54,11 @@ def parser():
         cmd.add_argument("--max-chars", type=int, help="分割の目安の文字数（初期値 3000）")
         cmd.add_argument("--jobs", type=int, help="同時に呼ぶ数（初期値 4）")
         cmd.add_argument("--timeout-seconds", type=int, help="AIを1回呼ぶときの制限秒数")
-        cmd.add_argument("--rule", action="append", help="追加の規約ファイル名（繰り返し指定可）")
+        cmd.add_argument("--rules-profile", help="使う規約の組の名前（rules_profiles の名前）")
+        cmd.add_argument("--no-rules", action="store_true", help="書き方の規約を送らない")
+        cmd.add_argument(
+            "--rule", action="append", help="今回だけ足す規約のファイルのパス（繰り返し指定可）"
+        )
     add_source(run)
     run.add_argument("--audience", required=True, help="読み手と目的")
     run.add_argument("--document-type", required=True, help="文書の種類")
@@ -89,7 +93,15 @@ def execute(args, log):
     settings = config.resolve(
         **{
             key: getattr(args, key)
-            for key in ("config", "genai_profile", "rule", *config.LIMITS, *config.OVERRIDES)
+            for key in (
+                "config",
+                "genai_profile",
+                "rules_profile",
+                "no_rules",
+                "rule",
+                *config.LIMITS,
+                *config.OVERRIDES,
+            )
         }
     )
     log.debug("設定ファイル %d 件", len(settings["loaded"]))
