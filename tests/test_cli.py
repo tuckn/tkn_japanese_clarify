@@ -293,7 +293,8 @@ class CliTest(unittest.TestCase):
         )
         text = reports[0]["parts"][0]["request"]
         self.assertIn("ABC {model}", text)
-        for name in ("japanese-terms.md", "markdown-style.md", "extra.md"):
+        self.assertNotIn("markdown-style.md", text)  # in the folder, but not in rules_files
+        for name in ("japanese-terms.md", "extra.md"):
             block = f"=====RULE: {name}=====\n# {name}\n「下記」と書かない。\n=====END_RULE=====\n"
             self.assertIn(block, text)
         self.assertTrue(

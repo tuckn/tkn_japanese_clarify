@@ -9,7 +9,6 @@ jobs: 4
 rules_dir:
 rules_files:
   - japanese-terms.md
-  - markdown-style.md
 
 # 組み込みの接続先を変える・接続先を足す例。使うときはコメントを外す。
 # genai_profiles:
