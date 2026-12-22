@@ -1,7 +1,7 @@
-# polish-japanese-writing — 日本語の文章を、文脈を知らない読み手に整えさせる
+# clarify-japanese-writing — 日本語の文章を、文脈を知らない読み手に整えさせる
 
 作業したAIが書いた日本語の文章の下書きを、作業の文脈を渡さずに呼び出した別のAI（整える側）に整えさせるSkill。
-整える側は、このリポジトリのCLI `tkn-japanese-polish` が、設定した接続先（AIサービスとモデルの組）で呼ぶ。モデルは限らない。
+整える側は、このリポジトリのCLI `tkn-japanese-clarify` が、設定した接続先（AIサービスとモデルの組）で呼ぶ。モデルは限らない。
 内容（事実、決定、構成）は作業したAIが書き、表現（読みやすさ、日本語の自然さ）だけを整える側に任せる。整えた文章を採るかどうかは、作業したAIが決める。
 このファイルは、正本を読む人のための説明で、配備先へはコピーしない。
 AIが従う手順の正本は [SKILL.md](SKILL.md) にある。CLIの使い方と設定は、リポジトリの [README.md](../../README.md) にある。
@@ -38,6 +38,7 @@ AIが従う手順の正本は [SKILL.md](SKILL.md) にある。CLIの使い方�
   - 設定の名前に合わせ、「プロバイダー」と呼んでいたものを「接続先」と呼ぶことにした。これより前の行の「プロバイダー」は、書いたときの言葉のまま残した。
 - 2026-12-21に、本人の決定で、このSkillが前提にするCLIの版を、`SKILL.md` のFrontmatterの `metadata` に書いた。Skillの写しとCLIは別々に各PCへ届くので、片方だけが新しくなると、手順と引数が合わなくなるためである。版の数字はFrontmatterにだけ書く。下限より古いCLIは、ないときと同じに扱う。CLIの版を上げたら、同じ変更で範囲を直す（`tests/test_skill.py` で確かめる）。
 - 同じ変更で、設定の誤りを、AIが直してやり直す形から、直さずに本人に伝える形に改めた。設定を変えるかは本人が決めるためである。
+- 2026-12-22に、本人の決定で、Skillの名前を `polish-japanese-writing` から `clarify-japanese-writing` に、CLIとリポジトリの名前を `tkn-japanese-clarify`・`tkn_japanese_clarify` に改めた。主な働きは、省かれた主語・目的語を補って分かる文章にすることで、文章全体を洗練する意味の `polish` とは合わないため。「補う」だけを表す名前にしなかったのは、読みにくい文も直すことと、内容を書き足すツールだと誤解されるのを避けるためである。これより前の行の名前は、書いたときのまま残した。
 
 ## 流れ
 
@@ -51,7 +52,7 @@ sequenceDiagram
         participant N as 整える側のAI（設定した接続先）
     end
     box rgba(128, 128, 128, 0.12) 推論しない
-        participant T as CLI tkn-japanese-polish
+        participant T as CLI tkn-japanese-clarify
     end
     box rgba(0, 120, 255, 0.10) データ
         participant F as CLIの設定（config.yaml）
@@ -100,9 +101,9 @@ sequenceDiagram
 
 | 依存するもの | 種類・場所 | 使う処理 | ないとき |
 | --- | --- | --- | --- |
-| `tkn-japanese-polish` | このリポジトリのCLI。`uv tool install` で入れる | 依頼の用意、分割、整える側の呼び出し、比較、結合（`run`）。仕上げた文章の比較（`check`） | ない・Frontmatterの `requires-cli-tkn-japanese-polish` の下限より古いときは、元の文章のまま進め、整えていないことと理由を本人に伝える。上限以上なら使い、Skillの写しが古いかもしれないことを伝える。CLIを入れる・新しくするかは、本人が決める |
+| `tkn-japanese-clarify` | このリポジトリのCLI。`uv tool install` で入れる | 依頼の用意、分割、整える側の呼び出し、比較、結合（`run`）。仕上げた文章の比較（`check`） | ない・Frontmatterの `requires-cli-tkn-japanese-clarify` の下限より古いときは、元の文章のまま進め、整えていないことと理由を本人に伝える。上限以上なら使い、Skillの写しが古いかもしれないことを伝える。CLIを入れる・新しくするかは、本人が決める |
 | Tkn GenAI Bridge | PythonのパッケージとしてCLIと一緒に入る | 接続先のAIを呼び、答えの形を確かめる | CLIを入れ直す |
 | 設定した接続先 | 既定はない。Codex、Claude Code、GitHub Copilot、AntigravityのCLIと、Ollama、Azure OpenAIから選ぶ。サインイン済みで、設定のモデルを使えること | 元の文章を整えさせる | 決まっていなければ、候補を示して本人に確かめる。使えなければ、元の文章のまま進め、整えていないことと理由を本人に伝える。ほかの接続先やモデルへ切り替えない |
-| CLIの設定 | `~/.tkn/japanese_polish/config.yaml`、実行したフォルダの `./.tkn/japanese_polish/config.yaml`（どちらも任意） | 使う接続先、モデル、分ける大きさ、規約のフォルダを決める | 接続先を `--genai-profile` で指定すれば、CLIの中の既定値で動く（規約は読ませない） |
+| CLIの設定 | `~/.tkn/japanese_clarify/config.yaml`、実行したフォルダの `./.tkn/japanese_clarify/config.yaml`（どちらも任意） | 使う接続先、モデル、分ける大きさ、規約のフォルダを決める | 接続先を `--genai-profile` で指定すれば、CLIの中の既定値で動く（規約は読ませない） |
 | 書き方の規約のフォルダ | 設定の `rules_dir`（任意）。中身を依頼文に貼る | 整える側を、書き方の規約に従わせる | 依頼から規約の行を除いて進める |
 | 一時フォルダ | アプリが指定するscratchのフォルダ。なければOS標準一時領域 | 文書の一部だけを整えるときの、元の文章の写し。CLIの作業フォルダは、CLIがOS標準一時領域に作る | OS標準一時領域に作る |

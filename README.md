@@ -1,8 +1,8 @@
-# Tkn Japanese Polish — 日本語の文章を読みやすくする
+# Tkn Japanese Clarify — 日本語の文章を読みやすくする
 
 AIエージェントや作業した人が書いた文章は、書いた本人には通じても、背景を知らない人には読みにくいことがあります。書き手は経緯を知っているので、主語や目的語を省いたり、「これ」「前者」で済ませたりするためです。
 
-`tkn-japanese-polish` は、日本語のMarkdownを、書かれた経緯を知らないAIモデルに渡し、読みやすい文章に直してもらうCLIです。渡されたAIモデルが、省かれた主語や目的語を補い、長すぎる文や不自然な言い回しを直します。
+`tkn-japanese-clarify` は、日本語のMarkdownを、書かれた経緯を知らないAIモデルに渡し、読みやすい文章に直してもらうCLIです。渡されたAIモデルが、省かれた主語や目的語を補い、長すぎる文や不自然な言い回しを直します。
 
 次は、このCLIで実際に文章を整えた例です（2026-12-20、GitHub Copilot CLIの `gemini-4-neon` を使用）。
 
@@ -34,10 +34,10 @@ AIエージェントや作業した人が書いた文章は、書いた本人に
 
 ```shell
 uv tool install .
-tkn-japanese-polish --version
+tkn-japanese-clarify --version
 ```
 
-実行後、`tkn-japanese-polish` に続けてバージョンが表示されれば、インストールできています。引数の一覧は `tkn-japanese-polish --help` で確認できます。
+実行後、`tkn-japanese-clarify` に続けてバージョンが表示されれば、インストールできています。引数の一覧は `tkn-japanese-clarify --help` で確認できます。
 
 ### 整える側のAIを用意する
 
@@ -57,7 +57,7 @@ tkn-japanese-polish --version
 **既定の接続先はありません。** 文章をどのサービスへ送るかは、使う人が決めることだからです。次のどちらかで選びます。
 
 - 実行するたびに、`--genai-profile codex-default` のように指定します。
-- 設定ファイルに書いておきます。`tkn-japanese-polish config init` を実行し、表示された `path` のファイルの `genai_profile` に名前を書きます。
+- 設定ファイルに書いておきます。`tkn-japanese-clarify config init` を実行し、表示された `path` のファイルの `genai_profile` に名前を書きます。
 
 ### 文章を整える
 
@@ -67,7 +67,7 @@ tkn-japanese-polish --version
 整えたい文章 `article.md` があるフォルダで、次のコマンドを実行します。
 
 ```shell
-tkn-japanese-polish run --source article.md --audience "初めて使う人が導入手順を知る" --document-type "READMEの章" --terms "CLI, uv" --genai-profile codex-default --work-dir ./polish-01
+tkn-japanese-clarify run --source article.md --audience "初めて使う人が導入手順を知る" --document-type "READMEの章" --terms "CLI, uv" --genai-profile codex-default --work-dir ./clarify-01
 ```
 
 引数の値は、整える文章に合わせて書き換えます。
@@ -81,12 +81,12 @@ tkn-japanese-polish run --source article.md --audience "初めて使う人が導
 | `--genai-profile` | 使う接続先の名前。設定に書いてあれば省ける           |
 | `--work-dir`      | 結果を入れるフォルダ。まだ存在しないフォルダ名にする |
 
-1,500字ほどの文章なら、処理は1〜3分で終わります。処理が終わると `polish-01` フォルダが作られ、その中に次の2つのファイルが出力されます。元の `article.md` は変わりません。
+1,500字ほどの文章なら、処理は1〜3分で終わります。処理が終わると `clarify-01` フォルダが作られ、その中に次の2つのファイルが出力されます。元の `article.md` は変わりません。
 
-| ファイル                 | 内容                                                                 |
-| ------------------------ | -------------------------------------------------------------------- |
-| `polish-01/revised.md`   | 整えた文章                                                           |
-| `polish-01/questions.md` | 整える側のAIが意味を読み取れなかった所の問い。問いがなければ「なし」 |
+| ファイル                  | 内容                                                                 |
+| ------------------------- | -------------------------------------------------------------------- |
+| `clarify-01/revised.md`   | 整えた文章                                                           |
+| `clarify-01/questions.md` | 整える側のAIが意味を読み取れなかった所の問い。問いがなければ「なし」 |
 
 ターミナルには、実行結果がJSONで表示されます。まず `status` の値を見ます。
 
@@ -105,8 +105,8 @@ tkn-japanese-polish run --source article.md --audience "初めて使う人が導
 何がどこへ送られるかを先に見たいときは、次の2つのコマンドを使います。どちらのコマンドも、外部への送信もファイルの作成もしません。
 
 ```shell
-tkn-japanese-polish config list
-tkn-japanese-polish run --source article.md --audience "初めて使う人が導入手順を知る" --document-type "READMEの章" --terms "CLI, uv" --genai-profile codex-default --dry-run
+tkn-japanese-clarify config list
+tkn-japanese-clarify run --source article.md --audience "初めて使う人が導入手順を知る" --document-type "READMEの章" --terms "CLI, uv" --genai-profile codex-default --dry-run
 ```
 
 - `config list` は、使われる接続先（`genai_profile`）と、その中身（`connection`）を表示します。
@@ -123,12 +123,12 @@ tkn-japanese-polish run --source article.md --audience "初めて使う人が導
 3. `revised.md` を直したら、次のコマンドで元の文章ともう一度比べます。このコマンドは外部に何も送らず、ファイルも作りません。
 
 ```shell
-tkn-japanese-polish check --source article.md --revised ./polish-01/revised.md
+tkn-japanese-clarify check --source article.md --revised ./clarify-01/revised.md
 ```
 
 確かめ終わったら、`revised.md` の内容を元の文書に反映します。
 
-文章を整えてから仕上げるまでの作業は、AIエージェントにも任せられます。その手順を書いたSkillが [`polish-japanese-writing`](skills/polish-japanese-writing/SKILL.md) です。Skillを使う場合も、このCLIのインストールが必要です。
+文章を整えてから仕上げるまでの作業は、AIエージェントにも任せられます。その手順を書いたSkillが [`clarify-japanese-writing`](skills/clarify-japanese-writing/SKILL.md) です。Skillを使う場合も、このCLIのインストールが必要です。
 
 ## コマンド一覧
 
@@ -163,15 +163,15 @@ JSONがこの形でないとき、整えた文章が空のとき、出力する�
 
 ### 設定ファイルを作る
 
-`tkn-japanese-polish config init` は、[見本](src/tkn_japanese_polish/resources/config.example.yaml)と同じ内容の設定ファイルを `~/.tkn/japanese_polish/config.yaml` に作ります（`~` はホームフォルダ）。見本と違う内容の設定ファイルが既にあるときは、上書きせずに終了コード2で止まります。見本と同じ内容の設定ファイルがあるときは、何も変えずに正常に終わります。
+`tkn-japanese-clarify config init` は、[見本](src/tkn_japanese_clarify/resources/config.example.yaml)と同じ内容の設定ファイルを `~/.tkn/japanese_clarify/config.yaml` に作ります（`~` はホームフォルダ）。見本と違う内容の設定ファイルが既にあるときは、上書きせずに終了コード2で止まります。見本と同じ内容の設定ファイルがあるときは、何も変えずに正常に終わります。
 
 ### 設定が重なる順番
 
 このCLIは、設定を次の順に読み込み、同じ項目があれば後から読み込んだ設定を使います。
 
 1. CLIに入っている既定値
-2. ユーザー設定 `~/.tkn/japanese_polish/config.yaml`
-3. 実行したフォルダの設定 `./.tkn/japanese_polish/config.yaml`
+2. ユーザー設定 `~/.tkn/japanese_clarify/config.yaml`
+3. 実行したフォルダの設定 `./.tkn/japanese_clarify/config.yaml`
 4. `--config <ファイル>` で指定した設定
 5. `--model` などのオプション
 
@@ -186,7 +186,7 @@ JSONがこの形でないとき、整えた文章が空のとき、出力する�
 | 項目             | オプション                                                          | 既定値                                                                 | 意味                                                                                                       |
 | ---------------- | ------------------------------------------------------------------- | ---------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
 | `genai_profile`  | `--genai-profile`                                                   | なし                                                                   | 使う接続先の名前                                                                                           |
-| `genai_profiles` | `--model`、`--reasoning-effort`、`--timeout-seconds`（その回だけ） | [組み込みの4つ](src/tkn_japanese_polish/resources/genai-profiles.yaml) | 名前を付けた接続先の一覧                                                                                   |
+| `genai_profiles` | `--model`、`--reasoning-effort`、`--timeout-seconds`（その回だけ） | [組み込みの4つ](src/tkn_japanese_clarify/resources/genai-profiles.yaml) | 名前を付けた接続先の一覧                                                                                   |
 | `max_chars`      | `--max-chars`                                                       | 3000                                                                   | 元の文章を分けて送るときの、1つの部分の文字数の目安                                                        |
 | `jobs`           | `--jobs`                                                            | 4                                                                      | 同時に整える部分の数の上限                                                                                 |
 | `rules_dir`      | なし                                                                | なし                                                                   | 書き方の規約のファイルを置いたフォルダ                                                                     |
@@ -306,7 +306,7 @@ AIの呼び出しに失敗したときや、返ってきた答えが決まった
 uv tool install --reinstall .
 ```
 
-このCLIを変更するときは、インストールせずに `uv run tkn-japanese-polish` で動かせます。変更したら、次の2つのコマンドを実行して確かめます。
+このCLIを変更するときは、インストールせずに `uv run tkn-japanese-clarify` で動かせます。変更したら、次の2つのコマンドを実行して確かめます。
 
 ```shell
 uv run python -m unittest discover -s tests
@@ -317,6 +317,6 @@ uv run ruff check .
 
 ## 関連ドキュメント
 
-- [Skill `polish-japanese-writing`](skills/polish-japanese-writing/SKILL.md)：AIエージェントが、このCLIで文章を整えるときに従う手順。
-- [Skillの設計と経緯](skills/polish-japanese-writing/README.md)：処理の流れの図と、今の形に決めた理由。
+- [Skill `clarify-japanese-writing`](skills/clarify-japanese-writing/SKILL.md)：AIエージェントが、このCLIで文章を整えるときに従う手順。
+- [Skillの設計と経緯](skills/clarify-japanese-writing/README.md)：処理の流れの図と、今の形に決めた理由。
 - [CHANGELOG](CHANGELOG.md)：これまでの変更と、利用者への影響。

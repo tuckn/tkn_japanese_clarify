@@ -43,7 +43,7 @@ def logger(quiet=False, verbose=False) -> logging.Logger:
     handler = logging.StreamHandler(sys.stderr)
     handler.setFormatter(Formatter(color_enabled(sys.stderr)))
     # GenAI Bridge warns, for example, about a temporary folder that it cannot remove.
-    for name in ("tkn_genai_bridge", "japanese_polish"):
+    for name in ("tkn_genai_bridge", "japanese_clarify"):
         log = logging.getLogger(name)
         log.setLevel(logging.ERROR if quiet else logging.DEBUG if verbose else logging.INFO)
         log.propagate = False

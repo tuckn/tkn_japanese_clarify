@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from tkn_japanese_polish import check, cli, split
+from tkn_japanese_clarify import check, cli, split
 
 
 def run_check(root, *args):
@@ -44,7 +44,7 @@ def answer(revised: str, *questions: str) -> str:
     return json.dumps({"revised": revised, "questions": questions}, ensure_ascii=False)
 
 
-class CheckPolishTest(unittest.TestCase):
+class CheckClarifyTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name)
@@ -391,7 +391,7 @@ class SplitDraftTest(unittest.TestCase):
         except (OSError, ValueError) as exc:
             return 2, {"errors": [str(exc)]}
 
-    def polish(self):
+    def clarify(self):
         """Give every part an answer, through check as the Skill does."""
         for part in self.parts.glob("part??"):
             text = (part / "draft.md").read_bytes().decode("utf-8-sig").replace("\r\n", "\n")
@@ -427,13 +427,13 @@ class SplitDraftTest(unittest.TestCase):
             with self.subTest(index):
                 self.parts = self.root / f"parts{index}"
                 self.assertEqual(self.split(draft)[0], 0)
-                self.polish()
+                self.clarify()
                 self.assertEqual(self.join(f"final{index}.md")[0], 0)
                 self.assertEqual((self.root / f"final{index}.md").read_bytes(), draft)
 
     def test_join_stops_when_a_part_is_missing_or_the_file_exists(self):
         self.split(self.LONG.encode())
-        self.polish()
+        self.clarify()
         (self.root / "kept.md").write_text("残す", encoding="utf-8")
         self.assertEqual(self.join("kept.md")[0], 2)
         self.assertEqual((self.root / "kept.md").read_text(encoding="utf-8"), "残す")
@@ -450,7 +450,7 @@ class SplitDraftTest(unittest.TestCase):
             with self.subTest(name):
                 self.parts = self.root / name
                 self.split(draft.encode())
-                self.polish()
+                self.clarify()
                 files = [self.parts / part / "out" / "revised.md" for part in ("part01", "part02")]
                 texts = [path.read_bytes() for path in files]
                 self.assertEqual(
@@ -467,7 +467,7 @@ class SplitDraftTest(unittest.TestCase):
     def test_blank_lines_between_parts_come_back_with_their_spaces(self):
         draft = "文。\n \n章\n---\n\n文。\n"
         self.split(draft.encode())
-        self.polish()
+        self.clarify()
         (self.parts / "part01" / "out" / "revised.md").write_bytes("文。\n".encode())
         self.assertEqual(self.join()[0], 0)
         self.assertEqual((self.root / "final.md").read_bytes().decode(), draft)
@@ -490,7 +490,7 @@ class SplitDraftTest(unittest.TestCase):
             with self.subTest(change.__name__):
                 self.parts = self.root / change.__name__
                 self.split(self.LONG.encode())
-                self.polish()
+                self.clarify()
                 change(self.parts)
                 self.assertEqual(self.join(f"{change.__name__}.md")[0], 2)
                 self.assertFalse((self.root / f"{change.__name__}.md").exists())

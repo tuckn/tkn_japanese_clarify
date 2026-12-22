@@ -11,7 +11,7 @@ from tkn_genai_bridge import Profile
 from .check import write_new
 
 ROOT = files(__package__).joinpath("resources")
-RELATIVE = Path(".tkn/japanese_polish/config.yaml")
+RELATIVE = Path(".tkn/japanese_clarify/config.yaml")
 VERSION = "2.0.0"
 # The schema versions read here, written like the Skill's requires-cli-* range.
 SUPPORTED = ">=2.0.0,<2.1.0"
@@ -91,7 +91,7 @@ def mapping(value, key, allowed=None):
 def reject_workspace_key(key):
     raise ConfigError(
         f"実行したフォルダの設定には {key} を指定できません。"
-        "ユーザー設定 ~/.tkn/japanese_polish/config.yaml か "
+        "ユーザー設定 ~/.tkn/japanese_clarify/config.yaml か "
         "--config で明示する設定ファイルに移してください"
     )
 

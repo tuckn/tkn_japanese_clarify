@@ -9,7 +9,7 @@ from time import monotonic
 from . import check, provider, split
 
 
-def polish_part(folder, runtimes, part, request, log):
+def clarify_part(folder, runtimes, part, request, log):
     errors = []
     model = None
     for attempt in (1, 2):
@@ -47,7 +47,7 @@ def run(draft, settings, log, *, work_dir, dry_run, **fields):
     elif dry_run:
         root = Path("<work-dir>")
     else:
-        root = Path(tempfile.mkdtemp(prefix="japanese-polish-")).absolute()
+        root = Path(tempfile.mkdtemp(prefix="japanese-clarify-")).absolute()
     info = {
         "workDir": str(root),
         "genaiProfile": settings["genai_profile"],
@@ -87,7 +87,7 @@ def run(draft, settings, log, *, work_dir, dry_run, **fields):
                 if stop.is_set():
                     raise RuntimeError("ほかの部分のエラーで中断しました")
                 try:
-                    return polish_part(*args)
+                    return clarify_part(*args)
                 except BaseException:
                     stop.set()
                     raise

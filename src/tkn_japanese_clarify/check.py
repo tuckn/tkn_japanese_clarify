@@ -121,7 +121,7 @@ def code_ranges(lines: list[str]):
 
 
 def parts(text: str) -> dict[str, Counter[str]]:
-    """What must be the same before and after polishing, as multisets."""
+    """What must be the same before and after the revision, as multisets."""
     text = text.replace("\r\n", "\n").replace("\r", "\n")
     found: dict[str, Counter[str]] = {
         name: Counter()

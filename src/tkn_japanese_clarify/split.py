@@ -125,7 +125,7 @@ def join(folder: Path, out: Path) -> dict[str, object]:
         raise ValueError(f"the parts in {folder} are not the ones split made: {', '.join(names)}")
     missing = [name for name in names if not (folder / name / "out" / "revised.md").is_file()]
     if missing:
-        raise ValueError(f"no polished text (out/revised.md) in: {', '.join(missing)}")
+        raise ValueError(f"no revised text (out/revised.md) in: {', '.join(missing)}")
     joined = ""
     report = []
     drafts = {name: (folder / name / "draft.md").read_bytes().decode("utf-8") for name in names}
@@ -136,10 +136,10 @@ def join(folder: Path, out: Path) -> dict[str, object]:
         if hashlib.sha256(draft_bytes).hexdigest() != part["sha256"]:
             raise ValueError(f"the source of {name} changed after the split")
         if draft_bytes.startswith(BOM) != revised_bytes.startswith(BOM):
-            raise ValueError(f"only one of the source and the polished text of {name} has a BOM")
+            raise ValueError(f"only one of the source and the revised text of {name} has a BOM")
         draft, revised = draft_bytes.decode("utf-8"), revised_bytes.decode("utf-8")
         if not revised.strip("\ufeff" + BLANK):
-            raise ValueError(f"the polished text of {name} is empty")
+            raise ValueError(f"the revised text of {name} is empty")
         compared = result(
             draft.removeprefix("\ufeff"),
             revised.removeprefix("\ufeff"),

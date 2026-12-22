@@ -13,8 +13,8 @@ from unittest.mock import patch
 from fake_provider import FakeBackend
 from tkn_genai_bridge import Runtime
 
-from tkn_japanese_polish import cli, provider
-from tkn_japanese_polish.config import RELATIVE
+from tkn_japanese_clarify import cli, provider
+from tkn_japanese_clarify.config import RELATIVE
 
 SCHEMA = 'schema_version: "2.0.0"\n'
 REQUEST = [
@@ -77,11 +77,11 @@ class CliTest(unittest.TestCase):
 
     def test_installed_command(self):
         exe = Path(sys.executable).with_name(
-            "tkn-japanese-polish.exe" if os.name == "nt" else "tkn-japanese-polish"
+            "tkn-japanese-clarify.exe" if os.name == "nt" else "tkn-japanese-clarify"
         )
         for args, expected in (
             (["--help"], "--json"),
-            (["--version"], "tkn-japanese-polish "),
+            (["--version"], "tkn-japanese-clarify "),
             (["config", "init", "--dry-run"], "接続先"),
         ):
             done = subprocess.run(
@@ -167,7 +167,7 @@ class CliTest(unittest.TestCase):
                 self.write(self.local, setting)
                 # Even a higher priority file must not hide a forbidden workspace setting.
                 report = self.cli(*RUN, "--config", self.user, code=2)
-                for text in (key, str(self.local), "~/.tkn/japanese_polish/config.yaml"):
+                for text in (key, str(self.local), "~/.tkn/japanese_clarify/config.yaml"):
                     self.assertIn(text, report["errors"][0])
         self.assertEqual([], self.backend.calls)
         self.write(self.local, "genai_profile: mine\ngenai_profiles: {mine: {model: local}}")

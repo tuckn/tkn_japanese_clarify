@@ -1,8 +1,8 @@
 ---
-name: polish-japanese-writing
-description: 自分が書いた日本語の文章（READMEの章、説明資料、共有用の文書、ノートの本文など、人が読むまとまった文章）の下書きを、作業の文脈を渡さない別の呼び出しのAIに、文脈を知らない読み手として整えさせ（CLI tkn-japanese-polish が、設定した接続先のAIを呼ぶ。モデルは限らない）、意味が変わっていないことを確かめてから採る。本人が「日本語を整えて」「読みやすくして」「（モデルの名前）で整えて」と頼んだときに使う。ほかの人が読むまとまった文章を新しく書いたときは、整えるかを本人に提案する。チャットの回答、ActionのLogの行、CHANGELOGの項目、commit message、コードのコメント、短い直しには使わない。文章を一から書かせること、翻訳、内容の見直し（事実の確認やレビュー）にも使わない。
+name: clarify-japanese-writing
+description: 自分が書いた日本語の文章（READMEの章、説明資料、共有用の文書、ノートの本文など、人が読むまとまった文章）の下書きを、作業の文脈を渡さない別の呼び出しのAIに、文脈を知らない読み手として整えさせ（CLI tkn-japanese-clarify が、設定した接続先のAIを呼ぶ。モデルは限らない）、意味が変わっていないことを確かめてから採る。本人が「日本語を整えて」「読みやすくして」「（モデルの名前）で整えて」と頼んだときに使う。ほかの人が読むまとまった文章を新しく書いたときは、整えるかを本人に提案する。チャットの回答、ActionのLogの行、CHANGELOGの項目、commit message、コードのコメント、短い直しには使わない。文章を一から書かせること、翻訳、内容の見直し（事実の確認やレビュー）にも使わない。
 metadata:
-  requires-cli-tkn-japanese-polish: ">=0.2.0,<0.3.0"
+  requires-cli-tkn-japanese-clarify: ">=0.3.0,<0.4.0"
 ---
 
 # 日本語の文章を整える
@@ -17,7 +17,7 @@ metadata:
 
 整える側に作業の文脈を渡さないのは、後でその文章を読む人も、文脈を知らないためである。整える側が読んで意味が取れない所は、読み手にも分からない所として扱う。
 
-整える側を呼ぶのは、CLI `tkn-japanese-polish` である。どの接続先（AIサービスとモデルの組）を使うかは、CLIの設定（`~/.tkn/japanese_polish/config.yaml` と、実行したフォルダの `./.tkn/japanese_polish/config.yaml`）の `genai_profile` が決める。自分では選ばない。
+整える側を呼ぶのは、CLI `tkn-japanese-clarify` である。どの接続先（AIサービスとモデルの組）を使うかは、CLIの設定（`~/.tkn/japanese_clarify/config.yaml` と、実行したフォルダの `./.tkn/japanese_clarify/config.yaml`）の `genai_profile` が決める。自分では選ばない。
 
 ## 使うとき
 
@@ -27,7 +27,7 @@ metadata:
 
 ## CLIの版を確かめる
 
-- 使う前に、`tkn-japanese-polish --version` で版を確かめる。求める版は、このファイルのFrontmatterの `metadata` の `requires-cli-tkn-japanese-polish` にある（`>=` が下限、`<` が上限）。
+- 使う前に、`tkn-japanese-clarify --version` で版を確かめる。求める版は、このファイルのFrontmatterの `metadata` の `requires-cli-tkn-japanese-clarify` にある（`>=` が下限、`<` が上限）。
 - 動かない、または下限より古いときは、下の「使えないとき」に従う。古いときは、CLIを新しくする必要を本人に伝える。
 - 上限以上のときは、CLIを使い、このSkillの写しが古いかもしれないことを本人に伝える。引数の誤りで止まったら、下の「使えないとき」に従う。
 - 設定の版か項目の誤り（結果の `config_errors`）で止まったら、設定を書き換えず、下の「使えないとき」に従う。`config_errors` の `path`・`schema_version`・`supported_schema_versions`（読める版の範囲）・`key`（知らない項目）と、`errors` の理由を本人に伝える。設定の版が範囲より新しいとき、または知らない項目があるときは、CLIを新しくする必要があるかもしれないことも伝える。
@@ -45,11 +45,11 @@ metadata:
 ### 2. 整えさせて、機械で比べる
 
 ```shell
-tkn-japanese-polish run --source "<元の文章>" --audience "<誰が、何のために読むか>" --document-type "<READMEの章、説明資料、ノートの本文など>" --terms "<変えてはいけない用語。なければ「なし」>"
+tkn-japanese-clarify run --source "<元の文章>" --audience "<誰が、何のために読むか>" --document-type "<READMEの章、説明資料、ノートの本文など>" --terms "<変えてはいけない用語。なければ「なし」>"
 ```
 
 - `--audience`・`--document-type`・`--terms` は、整える側への依頼に入る。作業の経緯は書かない。長い文書の一部を渡すときは、`--document-type` に、文書の一部であることも書く。
-- 接続先とモデルは、設定のものを使う。本人がその回だけ別のものを指定したときは、`--genai-profile <名前>`・`--model <モデル>`・`--reasoning-effort <強さ>` を付ける。使える名前は、`tkn-japanese-polish config list` の `genai_profiles` で分かる。
+- 接続先とモデルは、設定のものを使う。本人がその回だけ別のものを指定したときは、`--genai-profile <名前>`・`--model <モデル>`・`--reasoning-effort <強さ>` を付ける。使える名前は、`tkn-japanese-clarify config list` の `genai_profiles` で分かる。
 - 接続先が決まっていないというエラーで止まったら、自分で選ばず、エラーに出た候補を示して本人に確かめる。
 - 設定に書き方の規約のフォルダ（`rules_dir`）があれば、整える側がその規約に従う（CLIが、中身を依頼文に貼る）。文書の種類に合う規約をさらに従わせるときは、`--rule <ファイル名>` を付ける。
 - CLIは、元の文章には書き込まない。長い元の文章（既定で3,000字を超える）は、見出しの前で分け、同時に整えさせ、1つに戻す。1,500字ほどの文章で1〜3分かかる。
@@ -78,7 +78,7 @@ tkn-japanese-polish run --source "<元の文章>" --audience "<誰が、何の�
 3. 反映する前に、仕上げた文章を、もう一度機械で比べる。手順2の比較は整える側の答えだけが対象で、その後の自分の書き直しは見ていないためである。
 
     ```shell
-    tkn-japanese-polish check --source "<元の文章>" --revised "<仕上げた revised のファイル>"
+    tkn-japanese-clarify check --source "<元の文章>" --revised "<仕上げた revised のファイル>"
     ```
 
     結果の見方は、手順2の表と同じである。`missing`（元の文章にあって、なくなったもの）は、1件ずつ理由を言えなければ戻す。`added` は、問いへの答えで足したものだけであることを確かめる。
@@ -92,4 +92,4 @@ tkn-japanese-polish run --source "<元の文章>" --audience "<誰が、何の�
 
 ## 使えないとき
 
-CLI `tkn-japanese-polish` がない・古い、設定に誤りがある、設定した接続先のAIのCLIがない・サインインしていない、モデルが使えない、答えが返らないときは、止めずに元の文章のまま進め、整えていないことと理由を本人に伝える。ほかの接続先やモデルへ、自分の判断で切り替えない。CLIを入れる・新しくするか、設定を変えるかは、本人が決める。
+CLI `tkn-japanese-clarify` がない・古い、設定に誤りがある、設定した接続先のAIのCLIがない・サインインしていない、モデルが使えない、答えが返らないときは、止めずに元の文章のまま進め、整えていないことと理由を本人に伝える。ほかの接続先やモデルへ、自分の判断で切り替えない。CLIを入れる・新しくするか、設定を変えるかは、本人が決める。

@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-SKILL = ROOT / "skills" / "polish-japanese-writing" / "SKILL.md"
+SKILL = ROOT / "skills" / "clarify-japanese-writing" / "SKILL.md"
 
 
 class SkillTest(unittest.TestCase):
@@ -14,7 +14,7 @@ class SkillTest(unittest.TestCase):
         front, body = SKILL.read_text(encoding="utf-8").split("\n---\n", 1)
         number = r"(\d+)\.(\d+)\.(\d+)"
         declared = re.search(
-            rf'^metadata:\n  requires-cli-tkn-japanese-polish: ">={number},<{number}"$',
+            rf'^metadata:\n  requires-cli-tkn-japanese-clarify: ">={number},<{number}"$',
             front,
             re.MULTILINE,
         )

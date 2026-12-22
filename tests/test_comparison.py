@@ -1,6 +1,6 @@
 import unittest
 
-from tkn_japanese_polish import check, split
+from tkn_japanese_clarify import check, split
 
 
 class ComparisonTest(unittest.TestCase):

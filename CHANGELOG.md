@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+## 0.3.0 - 2026-12-22
+
+ツール・Skill・リポジトリの名前を、`polish` から `clarify` に改めた（本人の決定）。このツールの主な働きは、省かれた主語・目的語を補い、背景を知らない人にも分かる文章にすることで、文章全体を洗練する意味の `polish` とは合わないため。文章の整え方と、引数・出力・設定の項目は変わらない。**前の名前では動かない。** 0.2.0以前の記録には、前の名前をそのまま残した。
+
+| 対象 | 前の名前 | 新しい名前 |
+| --- | --- | --- |
+| リポジトリ・Pythonのパッケージ | `tkn_japanese_polish` | `tkn_japanese_clarify` |
+| CLI | `tkn-japanese-polish` | `tkn-japanese-clarify` |
+| Skill | `polish-japanese-writing` | `clarify-japanese-writing` |
+| ユーザー設定 | `~/.tkn/japanese_polish/config.yaml` | `~/.tkn/japanese_clarify/config.yaml` |
+| 実行したフォルダの設定 | `./.tkn/japanese_polish/config.yaml` | `./.tkn/japanese_clarify/config.yaml` |
+
+前の版を使っていた場合は、次の順に移す。
+
+1. `uv tool uninstall tkn-japanese-polish` で前のCLIを外し、このリポジトリのフォルダで `uv tool install .` を実行する。
+2. 設定のフォルダの名前を、`japanese_polish` から `japanese_clarify` に変える。中身はそのまま使える。前の場所の設定は読まない（エラーにもならず、設定がないときと同じに動く）。
+3. 配ったSkill `polish-japanese-writing` を消し、`clarify-japanese-writing` を配る。このSkillはCLI 0.3.0以上が要る（`requires-cli-tkn-japanese-clarify: ">=0.3.0,<0.4.0"`）。
+
 ## 0.2.0 - 2026-12-21
 
 これまでの変更は、版の番号を0.1.0のまま変えずに入れていた。引数と設定の形が変わっているので、版を上げて見分けられるようにした。

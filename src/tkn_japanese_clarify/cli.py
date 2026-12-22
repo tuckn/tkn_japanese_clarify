@@ -1,4 +1,4 @@
-"""Command-line interface for polishing Japanese text."""
+"""Command-line interface for clarifying Japanese text."""
 
 import argparse
 import sys
@@ -34,10 +34,10 @@ def parser():
     common.add_argument("-v", "--verbose", action="store_true", help="診断ログも表示")
     options = {"parents": [common], "allow_abbrev": False, "epilog": HELP}
     root = Parser(
-        prog="tkn-japanese-polish", description="日本語の文章を整え、元の文章と比較する", **options
+        prog="tkn-japanese-clarify", description="日本語の文章を整え、元の文章と比較する", **options
     )
     root.add_argument(
-        "--version", action="version", version="%(prog)s " + version("tkn-japanese-polish")
+        "--version", action="version", version="%(prog)s " + version("tkn-japanese-clarify")
     )
     commands = root.add_subparsers(dest="command", required=True)
     group = commands.add_parser("config", help="設定を作成・確認する", **options)

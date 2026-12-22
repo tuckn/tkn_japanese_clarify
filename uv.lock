@@ -2311,8 +2311,8 @@ requires-dist = [
 ]
 
 [[package]]
-name = "tkn-japanese-polish"
-version = "0.2.0"
+name = "tkn-japanese-clarify"
+version = "0.3.0"
 source = { editable = "." }
 dependencies = [
     { name = "pydantic" },

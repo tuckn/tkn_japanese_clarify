@@ -133,7 +133,7 @@ def open_runtimes(settings, count: int):
 def generate(runtimes, text, folder, attempt, log) -> tuple[dict, str | None]:
     """The answer, and the model that the provider reports, if it does."""
     request = GenerationRequest(
-        prompt=text, output_schema=ANSWER_SCHEMA, schema_name="japanese_polish"
+        prompt=text, output_schema=ANSWER_SCHEMA, schema_name="japanese_clarify"
     )
     runtime = runtimes.get()
     try:
