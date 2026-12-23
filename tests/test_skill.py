@@ -26,3 +26,8 @@ class SkillTest(unittest.TestCase):
         self.assertLess(version, numbers[3:])
         # The numbers live only in the Frontmatter: the body points to it.
         self.assertNotRegex(body, r"\d+\.\d+\.\d+")
+
+    def test_the_skill_folder_carries_the_license(self):
+        # The Skill folder is copied on its own, so it needs the same license text as the root.
+        license_text = (ROOT / "LICENSE").read_bytes()
+        self.assertEqual(license_text, (SKILL.parent / "LICENSE").read_bytes())

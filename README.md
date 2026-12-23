@@ -28,12 +28,12 @@ AIエージェントや作業した人が書いた文章は、書いた本人に
 
 ### インストールする
 
-このCLIを使うには、Python 3.11以上とuvが必要です。動作はWindowsで確かめています。macOSとLinuxでの動作は確かめていません。
+このCLIを使うには、Python 3.11以上とuv、Gitが必要です。動作はWindowsで確かめています。macOSとLinuxでの動作は確かめていません。
 
-このリポジトリを取得したフォルダで、次のコマンドを実行します。
+ターミナルで、次のコマンドを実行します。
 
 ```shell
-uv tool install .
+uv tool install git+https://github.com/tuckn/tkn_japanese_clarify
 tkn-japanese-clarify --version
 ```
 
@@ -140,7 +140,7 @@ tkn-japanese-clarify run --source new-section.md --context article.md --audience
 
 `--context` のファイルの内容も、接続先へ送られます（Frontmatterからは `title`・`description` だけ）。外部に送れない内容を含む文書は渡さないでください。
 
-文章を整えてから仕上げるまでの作業は、AIエージェントにも任せられます。その手順を書いたSkillが [`clarify-japanese-writing`](skills/clarify-japanese-writing/SKILL.md) です。Skillを使う場合も、このCLIのインストールが必要です。
+文章を整えてから仕上げるまでの作業は、AIエージェントにも任せられます（「[AIエージェントに任せる](#aiエージェントに任せる)」）。
 
 ## コマンド一覧
 
@@ -344,15 +344,26 @@ AIの呼び出しに失敗したときや、返ってきた答えが決まった
 | 規約のファイルが見つからない                                                                                           | `rules_profiles` の `files` か、`--rule` のパスを直す                    |
 | 元の文章、規約、`--context` のファイルのどれかに、依頼文の区切りに使う目印（`=====DRAFT=====` など）だけの行がある。どこまでが元の文章か分からなくなる | 目印の行を、文中のコードにするなどして書き換える                     |
 
+## AIエージェントに任せる
+
+Skill [`clarify-japanese-writing`](skills/clarify-japanese-writing/SKILL.md) は、AIエージェントがこのCLIで文章を整え、違いと問いを読んで仕上げるまでの手順です。次の順に用意します。
+
+1. 「[使い方](#使い方)」のとおりにこのCLIをインストールし、設定ファイルの `genai_profile` で接続先を決めます。Skillは、AIエージェントに接続先を選ばせません。
+2. このリポジトリの `skills/clarify-japanese-writing/` フォルダを、AIエージェントがSkillを読む場所に写します。たとえばClaude Codeでは、ホームフォルダの `.claude/skills/` です。ほかのAIエージェントの場所は、それぞれの文書で確かめてください。フォルダの中の `README.md` は写さなくても動きます。`LICENSE` は一緒に写してください。
+3. AIエージェントに「この文章の日本語を整えて」のように頼みます。
+
+写したSkillは、自動では更新されません。Skillが必要とするCLIのバージョンは `SKILL.md` の先頭に書いてあるので、更新するときは、CLIとSkillの両方を新しくしてください。
+
 ## 更新と開発
 
-リポジトリを更新したら、リポジトリのフォルダで次のコマンドを実行して、このCLIを入れ直します。
+次のコマンドで、このCLIを最新の版に入れ直します。設定ファイルの直しが要る変更は、[CHANGELOG](CHANGELOG.md) に書いてあります。
 
 ```shell
-uv tool install --reinstall .
+uv tool install --reinstall git+https://github.com/tuckn/tkn_japanese_clarify
+tkn-japanese-clarify --version
 ```
 
-このCLIを変更するときは、インストールせずに `uv run tkn-japanese-clarify` で動かせます。変更したら、次の2つのコマンドを実行して確かめます。
+このCLIを変更するときは、リポジトリをcloneしたフォルダで作業します。インストールせずに `uv run tkn-japanese-clarify` で動かせます。変更した内容をPCに入れるときは、そのフォルダで `uv tool install --reinstall .` を実行します。変更したら、次の2つのコマンドを実行して確かめます。
 
 ```shell
 uv run python -m unittest discover -s tests
@@ -364,5 +375,9 @@ uv run ruff check .
 ## 関連ドキュメント
 
 - [Skill `clarify-japanese-writing`](skills/clarify-japanese-writing/SKILL.md)：AIエージェントが、このCLIで文章を整えるときに従う手順。
-- [Skillの設計と経緯](skills/clarify-japanese-writing/README.md)：処理の流れの図と、今の形に決めた理由。
+- [Skillの設計](skills/clarify-japanese-writing/README.md)：決まりの理由、処理の流れの図、依存するもの。
 - [CHANGELOG](CHANGELOG.md)：これまでの変更と、利用者への影響。
+
+## ライセンス
+
+[MIT License](LICENSE)
