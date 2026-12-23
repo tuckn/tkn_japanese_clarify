@@ -7,6 +7,7 @@ from pathlib import Path
 from time import monotonic
 
 from . import check, provider, split
+from . import context as surroundings
 
 
 def clarify_part(folder, runtimes, part, request, log):
@@ -34,12 +35,29 @@ def clarify_part(folder, runtimes, part, request, log):
     }
 
 
-def run(draft, settings, log, *, work_dir, dry_run, **fields):
+def run(draft, settings, log, *, context, work_dir, dry_run, **fields):
     start = monotonic()
     original = draft.read_bytes()
     parts = split.pieces(original, settings["max_chars"])
     rules = provider.read_rules(settings)
-    requests = [provider.request(part, rules=rules, **fields) for part in parts]
+    limit = settings["context_max_chars"]
+    # With the limit 0, the file is not even read: nothing of it is sent.
+    document = provider.read_context(context) if context is not None and limit else None
+    contexts, matches = surroundings.build(parts, document, limit)
+    requests = [
+        provider.request(part, context=around, rules=rules, **fields)
+        for part, around in zip(parts, contexts, strict=True)
+    ]
+    if matches > 1:
+        log.warning(
+            "--context のファイルに元の文章と同じ文章が%dか所あります。最初の位置の前後を渡します",
+            matches,
+        )
+    elif not matches:
+        log.warning(
+            "--context のファイルに元の文章が見つかりません。"
+            "元の文章は、そのファイルの後に続くものとして扱います"
+        )
     if work_dir is not None:
         root = work_dir.expanduser().absolute()
         if root.exists() or root.is_symlink():
@@ -69,9 +87,10 @@ def run(draft, settings, log, *, work_dir, dry_run, **fields):
                         "name": folder.name,
                         "folder": str(folder),
                         "chars": len(part),
+                        "contextChars": len(around or ""),
                         "request": request,
                     }
-                    for folder, part, request in zip(folders, parts, requests)
+                    for folder, part, around, request in zip(folders, parts, contexts, requests)
                 ],
             )
         else:
@@ -104,13 +123,15 @@ def run(draft, settings, log, *, work_dir, dry_run, **fields):
                 reports = [future.result() for future in futures]
             if draft.read_bytes() != original or (root / "draft.md").read_bytes() != original:
                 raise ValueError("実行中に元の文章が変わりました")
-            info.update(assemble(root, original, plan["parts"], reports))
+            for item, around in zip(plan["parts"], contexts, strict=True):
+                item["contextChars"] = len(around or "")
+            info.update(assemble(root, original, plan["parts"], reports, parts, contexts))
     except (ValueError, OSError, RuntimeError) as exc:
         info.update(status="error", errors=[str(exc)])
     return {**info, "elapsedSeconds": round(monotonic() - start, 3)}
 
 
-def assemble(root, original, plan, reports):
+def assemble(root, original, plan, reports, parts, contexts):
     failed = []
     questions = []
     for item, report in zip(plan, reports, strict=True):
@@ -127,9 +148,18 @@ def assemble(root, original, plan, reports):
         return {**info, "status": "error", "errors": ["すべての部分で整えられませんでした"]}
     revision = root / "revised.md"
     joined = split.join(root, revision)
-    for item, comparison in zip(plan, joined["parts"], strict=True):
-        if not item["fallback"]:
-            item.update(comparison)
+    for item, comparison, part, around in zip(plan, joined["parts"], parts, contexts, strict=True):
+        if item["fallback"]:
+            continue
+        item.update(comparison)
+        text = Path(item["revised"]).read_bytes().decode()
+        copied = surroundings.copied(part, text, around)
+        if copied:
+            item["warnings"] = [
+                *item["warnings"],
+                *(f"the text has a sentence of the context: {sentence}" for sentence in copied),
+            ]
+            item["status"] = "review"
     target = root / "questions.md"
     check.write_new(target, (("\n\n".join(questions) or "なし") + "\n").encode())
     info.update(check.compare_bytes(original, revision.read_bytes()))

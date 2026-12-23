@@ -38,6 +38,8 @@ class FakeBackend:
             return ProviderResponse({"answer": "整えました"})
         if model == "empty":
             return ProviderResponse({"revised": " \n", "questions": []})
+        if model == "copies" and "=====CONTEXT=====\n#" in request.prompt:
+            draft += request.prompt.split("\n=====CONTEXT=====\n")[1].split("\n")[1] + "\n"
         if model == "changed":
             draft = draft.replace("123", "234")
         return ProviderResponse(

@@ -14,10 +14,10 @@ from unittest.mock import patch
 from fake_provider import FakeBackend
 from tkn_genai_bridge import Runtime
 
-from tkn_japanese_clarify import cli, provider
+from tkn_japanese_clarify import cli, context, provider
 from tkn_japanese_clarify.config import RELATIVE
 
-SCHEMA = 'schema_version: "3.0.0"\n'
+SCHEMA = 'schema_version: "3.1.0"\n'
 REQUEST = [
     "run",
     "--source",
@@ -134,8 +134,8 @@ class CliTest(unittest.TestCase):
         options = ["--model", "cli", "--max-chars", "60", "--reasoning-effort", "high"]
         result = self.cli(*base, "--config", extra, *options, "--timeout-seconds", "9")
         self.assertEqual([s["source"] for s in result["loaded"]], ["user", "workspace", "--config"])
-        self.assertEqual(result["schema_version"], "3.0.0")
-        self.assertEqual(result["supported_schema_versions"], ">=3.0.0,<3.1.0")
+        self.assertEqual(result["schema_version"], "3.1.0")
+        self.assertEqual(result["supported_schema_versions"], ">=3.0.0,<3.2.0")
         self.assertEqual((result["max_chars"], result["jobs"]), (60, 2))
         self.assertEqual(result["genai_profile"], "copilot-default")
         connection = result["connection"]
@@ -188,11 +188,12 @@ class CliTest(unittest.TestCase):
         for bad in (
             "",
             "schema_version: 3.0.0",
-            'schema_version: "3.1.0"',
+            'schema_version: "3.2.0"',
             'schema_version: "2.0.0"',
             "schema_version: []",
             SCHEMA + "jobs: true",
             SCHEMA + "jobs: 0",
+            SCHEMA + "context_max_chars: -1",
             SCHEMA + "unknown: x",
             SCHEMA + "jobs: 1\njobs: 2",
             SCHEMA + "genai_profile: 1",
@@ -235,21 +236,21 @@ class CliTest(unittest.TestCase):
             ('schema_version: "1.x"', "1.x", {"code": "schema_version_invalid"}),
             ("schema_version: []", None, {"code": "schema_version_invalid"}),
             ('schema_version: "1.0.0"', "1.0.0", {"code": "schema_version_unsupported"}),
-            ('schema_version: "3.1.0"\nx: 1', "3.1.0", {"code": "schema_version_unsupported"}),
-            (SCHEMA + "x: 1", "3.0.0", {"code": "unknown_key", "key": "x"}),
+            ('schema_version: "3.2.0"\nx: 1', "3.2.0", {"code": "schema_version_unsupported"}),
+            (SCHEMA + "x: 1", "3.1.0", {"code": "unknown_key", "key": "x"}),
             (
                 SCHEMA + profile + "{x: 1}}",
-                "3.0.0",
+                "3.1.0",
                 {"code": "unknown_key", "key": "genai_profiles.codex-default.x"},
             ),
             (
                 SCHEMA + profile + "{cli: {x: 1}}}",
-                "3.0.0",
+                "3.1.0",
                 {"code": "unknown_key", "key": "genai_profiles.codex-default.cli.x"},
             ),
             (
                 SCHEMA + profile + "{schema_version: 3.0.0}}",
-                "3.0.0",
+                "3.1.0",
                 {"code": "unknown_key", "key": "genai_profiles.codex-default.schema_version"},
             ),
             (SCHEMA + "jobs: 0", None, None),
@@ -259,7 +260,7 @@ class CliTest(unittest.TestCase):
                 where = {
                     "path": str(self.user),
                     "schema_version": version,
-                    "supported_schema_versions": ">=3.0.0,<3.1.0",
+                    "supported_schema_versions": ">=3.0.0,<3.2.0",
                 }
                 for command in (("config", "list", "--json"), RUN):
                     report = self.cli(*command, code=2)
@@ -394,6 +395,133 @@ class CliTest(unittest.TestCase):
         for _, request in self.backend.calls:
             self.assertNotRegex(request.prompt, "[\r\ufeff]")
 
+    def contexts_sent(self, *args):
+        """The context of each part, or None, from what would be sent."""
+        found = []
+        for part in self.cli(*RUN, "--dry-run", *args)["parts"]:
+            text = part["request"]
+            match = re.search(
+                r"^=====CONTEXT=====\n(.*)^=====END_CONTEXT=====$", text, re.MULTILINE | re.DOTALL
+            )
+            self.assertEqual(bool(match), "参照用の文章" in text)
+            self.assertEqual(bool(match), "表）と、参照用の文章から" in text)
+            self.assertNotIn("{context}", text)
+            found.append(match and match[1])
+            self.assertEqual(len(match[1]) if match else 0, part["contextChars"])
+        return found
+
+    def test_each_part_gets_the_rest_of_the_source(self):
+        draft = "\ufeff# 題\r\n冒頭。\r\n\r\n## 二\r\n中。\r\n\r\n## 三\r\n末尾。"
+        self.draft.write_bytes(draft.encode())
+        mark = "=====DRAFT_POSITION=====\n"
+        self.assertEqual(
+            [
+                f"{mark}## 二\n中。\n\n## 三\n末尾。\n",
+                f"# 題\n冒頭。\n\n{mark}## 三\n末尾。\n",
+                f"# 題\n冒頭。\n\n## 二\n中。\n\n{mark}",
+            ],
+            self.contexts_sent("--max-chars", "1"),
+        )
+        self.assertEqual([None], self.contexts_sent())
+        none = [None] * 3
+        self.assertEqual(none, self.contexts_sent("--max-chars", "1", "--context-max-chars", "0"))
+        self.write(self.user, "max_chars: 1\ncontext_max_chars: 0")
+        self.assertEqual(none, self.contexts_sent())
+
+    def test_context_file(self):
+        self.draft.write_bytes("## 二\n古い。\n".encode())
+        document = self.cwd / "document.md"
+        options = ("--context", document)
+        document.write_bytes(
+            "# 題\r\n冒頭。\r\n\r\n## 二\r\n古い。\r\n\r\n## 三\r\n末尾。\r\n".encode()
+        )
+        self.assertEqual(
+            ["# 題\n冒頭。\n\n=====DRAFT_POSITION=====\n\n## 三\n末尾。\n"],
+            self.contexts_sent(*options),
+        )
+        self.assertEqual([None], self.contexts_sent(*options, "--context-max-chars", "0"))
+        # Part of a longer line is not the source.
+        document.write_bytes("# 題\n冒頭。\n## 二\n古い。続き\n".encode())
+        stdout, stderr = self.invoke(*RUN, "--dry-run", *options)
+        self.assertIn(
+            "続き\n\n=====DRAFT_POSITION=====\n", json.loads(stdout)["parts"][0]["request"]
+        )
+        self.assertIn("元の文章が見つかりません", stderr)
+        document.write_bytes("## 二\n古い。\n\n## 二\n古い。\n".encode())
+        self.assertIn("2か所", self.invoke(*RUN, "--dry-run", *options)[1])
+        source = self.draft.read_bytes()
+        self.draft.write_bytes("同じ。\n同じ。\n".encode())
+        document.write_bytes("同じ。\n同じ。\n同じ。\n".encode())
+        self.assertIn("2か所", self.invoke(*RUN, "--dry-run", *options)[1])
+        self.draft.write_bytes(source)
+        # The source alone has nothing around it.
+        self.assertEqual([None], self.contexts_sent("--context", self.draft))
+        for data, problem in (
+            (b"=====CONTEXT=====\n", "目印"),
+            (b"\xef\xbb\xbf=====CONTEXT=====\n", "目印"),
+            ("題".encode("cp932"), "UTF-8"),
+            (None, "見つかりません"),
+        ):
+            with self.subTest(problem=problem):
+                document.unlink()
+                if data is not None:
+                    document.write_bytes(data)
+                self.assertIn(problem, self.cli(*RUN, *options, code=2)["errors"][0])
+                document.touch()
+        self.assertEqual([], self.backend.calls)
+
+    def test_a_long_context_keeps_what_is_near(self):
+        body = "あ" * 98 + "\n"
+        self.draft.write_bytes("".join(f"# {i}\n{body}" for i in range(9)).encode())
+        # 103 characters a section. Three are kept, then all headings, and one more section fits.
+        text = self.contexts_sent("--max-chars", "1", "--context-max-chars", "460")[5]
+        full = [i for i in range(9) if f"# {i}\n{body}" in text]
+        self.assertEqual([0, 3, 4, 6], full)
+        for i in (1, 2, 7, 8):
+            self.assertIn(f"# {i}\n\n（省略）\n", text)
+        self.assertNotIn("# 5", text)
+        # The headings count too.
+        self.draft.write_bytes("".join(f"## 見出し{i}\nあ\n" for i in range(100)).encode())
+        for text in self.contexts_sent("--max-chars", "1", "--context-max-chars", "100"):
+            self.assertLessEqual(len(text), 100 + len("=====DRAFT_POSITION=====\n（省略）\n\n" * 2))
+            self.assertIn("（省略）\n\n", text)
+            self.assertNotIn("（省略）\n\n（省略）", text)
+        # A single long neighbour may use all of the limit.
+        self.draft.write_bytes(f"# 前\n{'あ' * 900}\n# 中\n中。\n".encode())
+        text = self.contexts_sent("--max-chars", "10", "--context-max-chars", "400")[1]
+        self.assertGreater(text.count("あ"), 370)
+        # Neighbours that are too long keep the side next to the part, and their heading.
+        lines = "\n".join(f"{i:03}行" for i in range(100)) + "\n"
+        self.draft.write_bytes(f"# 前\n{lines}# 中\n中。\n# 後\n{lines}".encode())
+        text = self.contexts_sent("--max-chars", "10", "--context-max-chars", "160")[1]
+        before, after = text.split("=====DRAFT_POSITION=====\n")
+        self.assertTrue(before.startswith("# 前\n\n（省略）\n…") and before.endswith("099行\n"))
+        self.assertTrue(after.startswith("# 後\n000行\n") and after.endswith("…\n（省略）\n"))
+        near = "あ" * 200 + "直前。\n"
+        self.assertTrue(
+            context.clip(f"見出し\n---\n{near}", 60, keep_end=True).startswith("見出し\n---\n")
+        )
+        text = context.clip(f"# {'長' * 80}\n{near}", 60, keep_end=True)
+        self.assertTrue(text.endswith("直前。\n") and "長" not in text)
+        # Cutting a line must not leave a mark alone on it.
+        mark = "=====DRAFT====="
+        for size in range(60, 100):
+            self.assertFalse(provider.has_mark(context.clip("あ" * 99 + mark, size, keep_end=True)))
+            self.assertFalse(
+                provider.has_mark(context.clip(mark + "あ" * 99, size - 40, keep_end=False))
+            )
+
+    def test_a_copied_sentence_of_the_context_is_reported(self):
+        near = "この節では、利用者が最初に設定ファイルを作る手順を説明する。"
+        self.draft.write_bytes(f"# 題\n{near}\n\n## 次\n古い。\n{near[:9]}\n".encode())
+        self.assertEqual("ok", self.cli(*RUN, "--max-chars", "1")["status"])
+        report = self.cli(*RUN, "--max-chars", "1", "--model", "copies")
+        self.assertEqual("review", report["status"])
+        self.assertEqual(
+            [[], [f"the text has a sentence of the context: {near}"]],
+            [[text for text in part["warnings"] if "context" in text] for part in report["parts"]],
+        )
+
     def test_former_draft_option_still_works(self):
         dry = [*RUN[2:], "--dry-run"]
         former, current = (self.cli("run", name, *dry) for name in ("--draft", "--source"))
@@ -404,7 +532,7 @@ class CliTest(unittest.TestCase):
         self.assertEqual(report["status"], "ok")
 
     def test_marks_in_the_source(self):
-        for mark in ("=====DRAFT=====", "=====END_DRAFT====="):
+        for mark in ("=====DRAFT=====", "=====END_DRAFT=====", "=====DRAFT_POSITION====="):
             self.draft.write_bytes(f"説明\r\n\r\n  {mark} \r\n".encode())
             for extra in (["--dry-run"], ["--work-dir", "out"]):
                 with self.subTest(mark=mark, extra=extra):

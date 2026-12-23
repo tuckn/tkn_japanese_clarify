@@ -128,6 +128,18 @@ tkn-japanese-clarify check --source article.md --revised ./clarify-01/revised.md
 
 確かめ終わったら、`revised.md` の内容を元の文書に反映します。
 
+### 文書の一部だけを整える
+
+既にある文書に書き足した節だけを整えるときは、その部分を別のファイルに写して `--source` に渡し、文書全体のファイルを `--context` に渡します。
+
+```shell
+tkn-japanese-clarify run --source new-section.md --context article.md --audience "初めて使う人が導入手順を知る" --document-type "READMEの章" --terms "CLI, uv" --genai-profile codex-default
+```
+
+整える側のAIは、文書のほかの部分を読み、省かれた主語や用語の呼び方の手がかりにします。整えるのは `--source` の文章だけです。`--context` のファイルの中から `--source` と同じ文章を探し、その前後を渡します。同じ文章が見つからなければ、警告を出し、`--source` の文章が `--context` のファイルの後に続くものとして扱います。同じ文章が2か所以上にあれば、警告を出し、最初の位置の前後を渡します。
+
+`--context` のファイルの内容も、接続先へ送られます。外部に送れない内容を含む文書は渡さないでください。
+
 文章を整えてから仕上げるまでの作業は、AIエージェントにも任せられます。その手順を書いたSkillが [`clarify-japanese-writing`](skills/clarify-japanese-writing/SKILL.md) です。Skillを使う場合も、このCLIのインストールが必要です。
 
 ## コマンド一覧
@@ -181,13 +193,14 @@ JSONがこの形でないとき、整えた文章が空のとき、出力する�
 
 ### 設定項目
 
-どの設定ファイルにも、先頭に `schema_version: "3.0.0"` が必要です。
+どの設定ファイルにも、先頭に `schema_version: "3.1.0"` が必要です。`3.0.x` の設定も、そのまま読めます。
 
 | 項目             | オプション                                                          | 既定値                                                                 | 意味                                                                                                       |
 | ---------------- | ------------------------------------------------------------------- | ---------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
 | `genai_profile`  | `--genai-profile`                                                   | なし                                                                   | 使う接続先の名前                                                                                           |
 | `genai_profiles` | `--model`、`--reasoning-effort`、`--timeout-seconds`（その回だけ） | [組み込みの4つ](src/tkn_japanese_clarify/resources/genai-profiles.yaml) | 名前を付けた接続先の一覧                                                                                   |
 | `max_chars`      | `--max-chars`                                                       | 3000                                                                   | 元の文章を分けて送るときの、1つの部分の文字数の目安                                                        |
+| `context_max_chars` | `--context-max-chars`                                            | 12000                                                                  | 部分ごとに参照用として送る、文書のほかの部分の文字数の目安。0にすると送らない                              |
 | `jobs`           | `--jobs`                                                            | 4                                                                      | 同時に整える部分の数の上限                                                                                 |
 | `rules_profile`  | `--rules-profile`、`--no-rules`（規約を送らない）                   | `default`                                                              | 使う規約の組の名前。`null` にすると、規約を送らない                                                        |
 | `rules_profiles` | なし                                                                | [組み込みの `default`](src/tkn_japanese_clarify/rules_profiles/default.md) | 名前を付けた規約の組の一覧。組ごとに、`files` に規約のファイルのパスを書く                             |
@@ -201,7 +214,7 @@ JSONがこの形でないとき、整えた文章が空のとき、出力する�
 自分の規約を使うときは、ファイルのパスを `rules_profiles` に書き、使う組の名前を `rules_profile` に書きます。1つの組に、複数のファイルを入れられます。
 
 ```yaml
-schema_version: "3.0.0"
+schema_version: "3.1.0"
 rules_profile: default
 rules_profiles:
   default:                # 組み込みの default を差し替える
@@ -232,7 +245,7 @@ rules_profiles:
 次は、ユーザー設定の例です。既定の接続先を `codex-default` にしてモデルと推論の強さを決め、PCの中のOllamaを使う `my-local` という接続先を足しています。モデル名は、使うサービスに合わせて書き換えてください。
 
 ```yaml
-schema_version: "3.0.0"
+schema_version: "3.1.0"
 genai_profile: codex-default
 genai_profiles:
   codex-default:
@@ -288,6 +301,16 @@ AIの呼び出しには [Tkn GenAI Bridge](https://github.com/tuckn/tkn_genai_br
 
 元の文章が `max_chars` の文字数を超えると、`run` は見出しの前で元の文章を分け、各部分を同時に整えてから、元の順に1つへ戻します。見出しのない長い節は、文字数の目安を超えても分けません。
 
+各部分には、文書のほかの部分も参照用として付けて送ります。別の節にある主語や用語を手がかりにし、前後の文章と自然につなげるためです。参照用の文章の量は、次のように決まります。
+
+- ほかの部分が合わせて `context_max_chars` の文字数までなら、全部を送ります。
+- 超えるときは、直前の節、直後の節、文書の冒頭の節を優先します。この3つの節には、まず上限の4分の1ずつを割り当てます。
+- 残った文字数で、ほかの節の見出しを送ります。まだ余れば、近い節から順に、本文を入るだけ送ります。
+
+分けた数だけ参照用の文章も送るので、長い文章ほど送る量が増えます。減らすときは `context_max_chars` を小さくします。各部分に付けた文字数は、`parts` の `contextChars` に出ます。
+
+参照用の文章の文（20文字以上）が、整えた文章にそのまま入っていたら、その部分の `warnings` に出て、`status` は `review` になります。言い換えて入った文は見つけられないので、違いを読むときに確かめてください。
+
 部分ごとの結果は `parts` に、元の順で入ります。AIサービスが実際に使ったモデルの名前を返したときは、その名前がそれぞれの部分の `responseModel` に入ります。使ったトークンの数など、呼び出しの記録は、部分のフォルダ（`folder`）の `generation-*.json` に残ります。
 
 ### 整えられなかった部分を調べる
@@ -306,8 +329,9 @@ AIの呼び出しに失敗したときや、返ってきた答えが決まった
 | 使う接続先が決まっていない                                                                                             | `--genai-profile` か、設定の `genai_profile` で選ぶ                  |
 | 設定の `schema_version` か項目に誤りがある（`config_errors` が出る） | `config_errors` の `path` のファイルを直す。`schema_version` が読める範囲（`supported_schema_versions`）より新しければ、CLIを更新する |
 | `--work-dir` のフォルダが既にある                                                                                      | 別のフォルダを指定する                                               |
+| `--context` のファイルが見つからない、UTF-8でない | `--context` のパスか、ファイルの文字コードを直す |
 | 規約のファイルが見つからない                                                                                           | `rules_profiles` の `files` か、`--rule` のパスを直す                    |
-| 元の文章か規約に、依頼文の区切りに使う目印（`=====DRAFT=====` など）だけの行がある。どこまでが元の文章か分からなくなる | 目印の行を、文中のコードにするなどして書き換える                     |
+| 元の文章、規約、`--context` のファイルのどれかに、依頼文の区切りに使う目印（`=====DRAFT=====` など）だけの行がある。どこまでが元の文章か分からなくなる | 目印の行を、文中のコードにするなどして書き換える                     |
 
 ## 更新と開発
 

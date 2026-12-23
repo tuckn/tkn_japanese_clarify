@@ -14,10 +14,11 @@ from .check import write_new
 ROOT = files(__package__).joinpath("resources")
 RELATIVE = Path(".tkn/japanese_clarify/config.yaml")
 DEFAULT_RULES = files(__package__).joinpath("rules_profiles", "default.md")
-VERSION = "3.0.0"
+VERSION = "3.1.0"
 # The schema versions read here, written like the Skill's requires-cli-* range.
-SUPPORTED = ">=3.0.0,<3.1.0"
-LIMITS = ("max_chars", "jobs")
+SUPPORTED = ">=3.0.0,<3.2.0"
+# The smallest value of each. 0 sends no context.
+LIMITS = {"max_chars": 1, "context_max_chars": 0, "jobs": 1}
 OVERRIDES = ("model", "reasoning_effort", "timeout_seconds")
 
 
@@ -104,9 +105,9 @@ def validate(values, *, workspace=False):
         "config",
         (*LIMITS, "genai_profile", "genai_profiles", "rules_profile", "rules_profiles"),
     )
-    for key in LIMITS:
-        if key in values and (type(values[key]) is not int or values[key] < 1):
-            raise ConfigError(f"{key} には1以上の整数を指定してください")
+    for key, least in LIMITS.items():
+        if key in values and (type(values[key]) is not int or values[key] < least):
+            raise ConfigError(f"{key} には{least}以上の整数を指定してください")
     for key in ("genai_profile", "rules_profile"):
         if values.get(key) is not None:
             require_text(values[key], key)
@@ -185,9 +186,9 @@ def read_config(text, *, workspace=False):
     version = str(data.pop("schema_version"))
     number = r"(0|[1-9][0-9]*)"
     valid = re.fullmatch(rf"{number}\.{number}\.{number}", version)
-    if not valid or not version.startswith("3.0."):
+    if not valid or not version.startswith(("3.0.", "3.1.")):
         raise ConfigError(
-            f'schema_version に対応していません。"{VERSION}"（3.0.x）を指定してください',
+            f'schema_version に対応していません。"{VERSION}"（3.0.x・3.1.x）を指定してください',
             [{"code": "schema_version_unsupported" if valid else "schema_version_invalid"}],
             version,
         )

@@ -52,6 +52,11 @@ def parser():
         cmd.add_argument("--model", help="今回使うモデル")
         cmd.add_argument("--reasoning-effort", help="今回の推論の強さ（接続先が対応する値）")
         cmd.add_argument("--max-chars", type=int, help="分割の目安の文字数（初期値 3000）")
+        cmd.add_argument(
+            "--context-max-chars",
+            type=int,
+            help="参照用に送る前後の文章の文字数の上限（初期値 12000。0なら送らない）",
+        )
         cmd.add_argument("--jobs", type=int, help="同時に呼ぶ数（初期値 4）")
         cmd.add_argument("--timeout-seconds", type=int, help="AIを1回呼ぶときの制限秒数")
         cmd.add_argument("--rules-profile", help="使う規約の組の名前（rules_profiles の名前）")
@@ -60,6 +65,11 @@ def parser():
             "--rule", action="append", help="今回だけ足す規約のファイルのパス（繰り返し指定可）"
         )
     add_source(run)
+    run.add_argument(
+        "--context",
+        type=Path,
+        help="元の文章の前後を含む文書のファイル。参照用に送り、整えない",
+    )
     run.add_argument("--audience", required=True, help="読み手と目的")
     run.add_argument("--document-type", required=True, help="文書の種類")
     run.add_argument("--terms", required=True, help="変えてはいけない用語。なければ「なし」")
@@ -116,6 +126,7 @@ def execute(args, log):
         args.source.expanduser(),
         settings,
         log,
+        context=args.context.expanduser() if args.context else None,
         work_dir=args.work_dir,
         dry_run=args.dry_run,
         **fields,

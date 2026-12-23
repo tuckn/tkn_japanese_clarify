@@ -1,10 +1,12 @@
-schema_version: "3.0.0"
+schema_version: "3.1.0"
 
 # 使う接続先の名前。組み込みは codex-default、claude-default、copilot-default、antigravity-default。
 # 空欄のままなら、run のたびに --genai-profile で指定する。
 genai_profile:
 
 max_chars: 3000
+# 分けた部分ごとに、文書のほかの部分を参照用に送る文字数の上限。0なら送らない。
+context_max_chars: 12000
 jobs: 4
 
 # 整える側のAIに従わせる、書き方の規約の組の名前。null にすると、規約を送らない。

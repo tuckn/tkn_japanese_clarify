@@ -9,11 +9,14 @@ from tkn_genai_bridge import GenAIError, GenerationRequest, Profile, Runtime
 
 from .check import write_new
 from .config import ROOT
+from .context import POSITION, plain
 
 TEMPLATE = ROOT.joinpath("request-template.md").read_text(encoding="utf-8")
 RULE_OPEN = "=====RULE: {}====="
 RULE_CLOSE = "=====END_RULE====="
 DRAFT_MARKS = ("=====DRAFT=====", "=====END_DRAFT=====")
+CONTEXT_MARKS = ("=====CONTEXT=====", "=====END_CONTEXT=====")
+MARKS = (*DRAFT_MARKS, *CONTEXT_MARKS, POSITION, RULE_CLOSE)
 # No length limits here: not every provider accepts them. check.read_answer rejects an empty text.
 ANSWER_SCHEMA = {
     "type": "object",
@@ -46,29 +49,51 @@ def read_rules(settings) -> list[tuple[str, str]]:
 
 def has_mark(text):
     return any(
-        line.strip() in DRAFT_MARKS
-        or line.strip() == RULE_CLOSE
-        or line.strip().startswith("=====RULE: ")
+        line.strip() in MARKS or line.strip().startswith("=====RULE: ")
         for line in text.splitlines()
     )
 
 
-def request(part, *, rules, audience, document_type, terms):
-    template = TEMPLATE
-    if not rules:
-        template = "".join(
-            line for line in template.splitlines(keepends=True) if "{rules}" not in line
-        )
+def read_context(path: Path) -> str:
+    """The document around the source, from the file of --context."""
+    if not path.is_file():
+        raise ValueError(f"--context のファイルが見つかりません: {path}")
+    try:
+        text = plain(path.read_bytes().decode("utf-8"))
+    except UnicodeDecodeError:
+        raise ValueError(f"--context のファイルがUTF-8ではありません: {path}") from None
+    if has_mark(text):
+        raise ValueError(f"--context のファイルに埋め込み用の目印だけの行があります: {path}")
+    return text
+
+
+def request(part, *, context, rules, audience, document_type, terms):
+    # A line of the template with one of these names is there only when it has something to say.
+    unused = [name for name, used in (("{rules}", rules), ("{context}", context)) if not used]
+    template = "".join(
+        line
+        for line in TEMPLATE.splitlines(keepends=True)
+        if not any(name in line for name in unused)
+    )
     names = "と".join(f"`{name}`" for name, _ in rules)
-    text = template.format(rules=names, audience=audience, document_type=document_type, terms=terms)
+    text = template.format(
+        rules=names,
+        context="",
+        also="と、参照用の文章" if context else "",
+        audience=audience,
+        document_type=document_type,
+        terms=terms,
+    )
     # The newlines of the source come back in check.encode_revision.
-    draft = part.removeprefix("\ufeff").replace("\r\n", "\n").replace("\r", "\n")
+    draft = plain(part)
     if has_mark(draft):
         raise ValueError(
             "元の文章に埋め込み用の目印（=====DRAFT===== など）だけの行があります。"
             "文中のコードにするなど、目印だけの行にならないように書き換えてください"
         )
     blocks = [(RULE_OPEN.format(name), body, RULE_CLOSE) for name, body in rules]
+    if context:
+        blocks.append((CONTEXT_MARKS[0], context, CONTEXT_MARKS[1]))
     for opening, body, closing in [*blocks, (DRAFT_MARKS[0], draft, DRAFT_MARKS[1])]:
         text += f"\n{opening}\n{body}" + ("" if body.endswith("\n") else "\n") + closing + "\n"
     return text
