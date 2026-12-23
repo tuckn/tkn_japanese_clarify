@@ -7,6 +7,7 @@ from queue import SimpleQueue
 
 from tkn_genai_bridge import GenAIError, GenerationRequest, Profile, Runtime
 
+from . import frontmatter
 from .check import write_new
 from .config import ROOT
 from .context import POSITION, plain
@@ -54,22 +55,32 @@ def has_mark(text):
     )
 
 
-def read_context(path: Path) -> str:
-    """The document around the source, from the file of --context."""
+def read_context(path: Path) -> tuple[str, dict[str, str], bool]:
+    """The document around the source, from the file of --context, without its frontmatter;
+    the values of the frontmatter to send, and whether it could be read."""
     if not path.is_file():
         raise ValueError(f"--context のファイルが見つかりません: {path}")
     try:
-        text = plain(path.read_bytes().decode("utf-8"))
+        _, text, about, readable = frontmatter.cut(path.read_bytes().decode("utf-8"))
     except UnicodeDecodeError:
         raise ValueError(f"--context のファイルがUTF-8ではありません: {path}") from None
+    text = plain(text)
     if has_mark(text):
         raise ValueError(f"--context のファイルに埋め込み用の目印だけの行があります: {path}")
-    return text
+    return text, about, readable
 
 
-def request(part, *, context, rules, audience, document_type, terms):
+def request(part, *, context, about, rules, audience, document_type, terms):
     # A line of the template with one of these names is there only when it has something to say.
-    unused = [name for name, used in (("{rules}", rules), ("{context}", context)) if not used]
+    title, description = about.get("title"), about.get("description")
+    optional = {
+        "{rules}": rules,
+        "{context}": context,
+        "{about}": about,
+        "{title}": title,
+        "{description}": description,
+    }
+    unused = [name for name, used in optional.items() if not used]
     template = "".join(
         line
         for line in TEMPLATE.splitlines(keepends=True)
@@ -79,7 +90,10 @@ def request(part, *, context, rules, audience, document_type, terms):
     text = template.format(
         rules=names,
         context="",
-        also="と、参照用の文章" if context else "",
+        about="",
+        title=title,
+        description=description,
+        also=("と、参照用の文章" if context else "") + ("と、文書の題名・説明" if about else ""),
         audience=audience,
         document_type=document_type,
         terms=terms,

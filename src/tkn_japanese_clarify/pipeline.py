@@ -6,7 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from time import monotonic
 
-from . import check, provider, split
+from . import check, frontmatter, provider, split
 from . import context as surroundings
 
 
@@ -38,14 +38,21 @@ def clarify_part(folder, runtimes, part, request, log):
 def run(draft, settings, log, *, context, work_dir, dry_run, **fields):
     start = monotonic()
     original = draft.read_bytes()
-    parts = split.pieces(original, settings["max_chars"])
+    front, body, about, readable = frontmatter.cut(original.decode("utf-8"))
+    parts = split.pieces(body.encode(), settings["max_chars"], body=True)
     rules = provider.read_rules(settings)
     limit = settings["context_max_chars"]
     # With the limit 0, the file is not even read: nothing of it is sent.
-    document = provider.read_context(context) if context is not None and limit else None
+    document = None
+    if context is not None and limit:
+        document, around_about, context_readable = provider.read_context(context)
+        about = {**around_about, **about}
+        readable = readable and context_readable
+    if not readable:
+        log.warning("FrontmatterをYAMLとして読めません。その題名と説明は送りません")
     contexts, matches = surroundings.build(parts, document, limit)
     requests = [
-        provider.request(part, context=around, rules=rules, **fields)
+        provider.request(part, context=around, about=about, rules=rules, **fields)
         for part, around in zip(parts, contexts, strict=True)
     ]
     if matches > 1:
@@ -125,13 +132,15 @@ def run(draft, settings, log, *, context, work_dir, dry_run, **fields):
                 raise ValueError("実行中に元の文章が変わりました")
             for item, around in zip(plan["parts"], contexts, strict=True):
                 item["contextChars"] = len(around or "")
-            info.update(assemble(root, original, plan["parts"], reports, parts, contexts))
+            info.update(
+                assemble(root, original, plan["parts"], reports, front, parts, contexts, about)
+            )
     except (ValueError, OSError, RuntimeError) as exc:
         info.update(status="error", errors=[str(exc)])
     return {**info, "elapsedSeconds": round(monotonic() - start, 3)}
 
 
-def assemble(root, original, plan, reports, parts, contexts):
+def assemble(root, original, plan, reports, front, parts, contexts, about):
     failed = []
     questions = []
     for item, report in zip(plan, reports, strict=True):
@@ -147,13 +156,13 @@ def assemble(root, original, plan, reports, parts, contexts):
     if len(failed) == len(plan):
         return {**info, "status": "error", "errors": ["すべての部分で整えられませんでした"]}
     revision = root / "revised.md"
-    joined = split.join(root, revision)
+    joined = split.join(root, revision, front)
     for item, comparison, part, around in zip(plan, joined["parts"], parts, contexts, strict=True):
         if item["fallback"]:
             continue
         item.update(comparison)
         text = Path(item["revised"]).read_bytes().decode()
-        copied = surroundings.copied(part, text, around)
+        copied = surroundings.copied(part, text, "\n".join([around or "", *about.values()]))
         if copied:
             item["warnings"] = [
                 *item["warnings"],

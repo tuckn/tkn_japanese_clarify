@@ -62,7 +62,7 @@ tkn-japanese-clarify --version
 ### 文章を整える
 
 > [!IMPORTANT]
-> `run` コマンドを実行すると、元の文章の全文が外部のAIサービスへ送られます。利用するサービスによっては費用がかかります。社外秘の情報など、外部に送れない内容が元の文章に含まれていないことを、実行する前に確かめてください。
+> `run` コマンドを実行すると、元の文章の本文の全部と、Frontmatterの `title`・`description` が外部のAIサービスへ送られます（[Frontmatterの扱い](#frontmatterの扱い)）。利用するサービスによっては費用がかかります。社外秘の情報など、外部に送れない内容が元の文章に含まれていないことを、実行する前に確かめてください。
 
 整えたい文章 `article.md` があるフォルダで、次のコマンドを実行します。
 
@@ -138,7 +138,7 @@ tkn-japanese-clarify run --source new-section.md --context article.md --audience
 
 整える側のAIは、文書のほかの部分を読み、省かれた主語や用語の呼び方の手がかりにします。整えるのは `--source` の文章だけです。`--context` のファイルの中から `--source` と同じ文章を探し、その前後を渡します。同じ文章が見つからなければ、警告を出し、`--source` の文章が `--context` のファイルの後に続くものとして扱います。同じ文章が2か所以上にあれば、警告を出し、最初の位置の前後を渡します。
 
-`--context` のファイルの内容も、接続先へ送られます。外部に送れない内容を含む文書は渡さないでください。
+`--context` のファイルの内容も、接続先へ送られます（Frontmatterからは `title`・`description` だけ）。外部に送れない内容を含む文書は渡さないでください。
 
 文章を整えてから仕上げるまでの作業は、AIエージェントにも任せられます。その手順を書いたSkillが [`clarify-japanese-writing`](skills/clarify-japanese-writing/SKILL.md) です。Skillを使う場合も、このCLIのインストールが必要です。
 
@@ -169,7 +169,7 @@ tkn-japanese-clarify run --source new-section.md --context article.md --audience
 {"revised": "整えた文章", "questions": ["意味が取れなかった所"]}
 ```
 
-JSONがこの形でないとき、整えた文章が空のとき、出力するファイルと同じ名前のファイルが書き出す先のフォルダにあるときは、エラーで止まります。`--out-dir` に、元の文章と同じフォルダは指定できません。
+元の文章にFrontmatterがあれば、`revised` にもFrontmatterを含めます。JSONがこの形でないとき、整えた文章が空のとき、出力するファイルと同じ名前のファイルが書き出す先のフォルダにあるときは、エラーで止まります。`--out-dir` に、元の文章と同じフォルダは指定できません。
 
 ## 設定
 
@@ -296,6 +296,17 @@ AIの呼び出しには [Tkn GenAI Bridge](https://github.com/tuckn/tkn_genai_br
 | `table_rows`                 | 表の行の数と、各行の列の数               |
 
 違いが出ても、必ず誤りとは限りません。たとえば、整える側のAIが「これ」を元のコマンド名に置き換えると、そのコマンド名が `inline_code` の `added` に出ます。違いを1件ずつ確認し、意図しない箇所だけを元の文章の内容に戻してください。
+
+### Frontmatterの扱い
+
+Frontmatterは整える対象ではないので、接続先へ送りません。ファイルのパスやIDなど、整えるのに要らない情報を外部へ渡さないためです。整えた文章には、元の文章のFrontmatterをそのまま付けます。
+
+`title` と `description` があれば、その2つだけを、主語や用語を読み取るための参考情報として送ります。`--context` を付けたときは、元の文章にない方を、`--context` のファイルから補います。`context_max_chars` が0なら、`--context` のファイルからは何も送りません。
+
+- FrontmatterをYAMLとして読めないときは、警告を出し、`title` と `description` も送りません。
+- 閉じる `---` がないときや、`---` の間に項目（`名前: 値`）らしい行がないときは、Frontmatterではなく本文として扱い、送ります。
+
+実際に送られる内容は、`run --dry-run` の `request` で確かめられます。
 
 ### 長い文章を分けて整えた結果を調べる
 

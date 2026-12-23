@@ -55,7 +55,7 @@ def shorten(before: str, after: str, limit: int) -> tuple[str, str]:
     """Keep the nearest text and the opening, and the headings of the other sections."""
     if len(before) + len(after) <= limit:
         return before, after
-    sides = [sections(before) if before else [], sections(after) if after else []]
+    sides = [sections(text, body=True) if text else [] for text in (before, after)]
     count = len(sides[0])
     texts = sides[0] + sides[1]
     near = sorted(range(len(texts)), key=lambda i: count - i if i < count else i - count + 1)
@@ -129,8 +129,6 @@ def sentences(text: str) -> set[str]:
     }
 
 
-def copied(draft: str, revised: str, context: str | None) -> list[str]:
+def copied(draft: str, revised: str, context: str) -> list[str]:
     """Sentences of the revised text that are in the context but not in the source."""
-    if context is None:
-        return []
     return sorted(sentences(revised) & sentences(context) - sentences(draft))

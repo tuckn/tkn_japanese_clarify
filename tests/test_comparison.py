@@ -108,5 +108,5 @@ class ComparisonTest(unittest.TestCase):
 
     def test_empty_and_unterminated_by_newline_frontmatter(self):
         for text in ("---\n---\n", "---\n---", "---\na: x\n---"):
-            self.assertEqual(check.parts(text)["frontmatter"], {text: 1})
+            self.assertEqual(check.parts(text)["frontmatter"], {text.rstrip(): 1})
             self.assertIn("frontmatter", check.compare(text, ""))

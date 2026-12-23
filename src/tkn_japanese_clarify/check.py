@@ -6,6 +6,8 @@ import unicodedata
 from collections import Counter
 from pathlib import Path
 
+from . import frontmatter
+
 # A fence may be indented in a list item, follow its marker or sit in a quote: "    ```", "- ```", "> ```".
 FENCE_RE = re.compile(r"^[\s>]*(?:(?:[-*+]|\d+[.)])\s+)?(`{3,}|~{3,})(.*)$")
 LIST_MARKER_RE = re.compile(r"([-+*]|[0-9]{1,9}[.)])( +|$)")
@@ -135,10 +137,11 @@ def parts(text: str) -> dict[str, Counter[str]]:
             "table_rows",
         )
     }
-    frontmatter = FRONTMATTER_RE.match(text)
-    if frontmatter:
-        found["frontmatter"][frontmatter.group(0)] += 1
-        text = text[frontmatter.end() :]
+    front, rest, _, _ = frontmatter.cut(text)
+    if front:
+        # The blank lines after it are not content.
+        found["frontmatter"][front.rstrip()] += 1
+        text = rest
     lines = text.split("\n")
     for start, end in code_ranges(lines):
         found["code_blocks"]["\n".join(lines[start:end])] += 1

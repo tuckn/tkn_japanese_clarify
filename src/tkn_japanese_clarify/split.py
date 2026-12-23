@@ -23,13 +23,15 @@ BLANK = "\r\n\t "
 RECORD = "parts.json"  # what split made, so that join notices a part that is gone or mixed up
 
 
-def sections(text: str) -> list[str]:
-    """The text cut before every heading that is not in the frontmatter or a code block."""
-    body = text.removeprefix("\ufeff")
-    bom = text[: len(text) - len(body)]
-    lines = re.split(r"(?<=\n)|(?<=\r)(?!\n)", body)
+def sections(text: str, *, body: bool = False) -> list[str]:
+    """The text cut before every heading that is not in the frontmatter or a code block.
+
+    A body has no frontmatter: one that starts with a horizontal rule is cut like any other."""
+    rest = text.removeprefix("\ufeff")
+    bom = text[: len(text) - len(rest)]
+    lines = re.split(r"(?<=\n)|(?<=\r)(?!\n)", rest)
     bare = [line.rstrip("\r\n") for line in lines]
-    frontmatter = FRONTMATTER_RE.match("\n".join(bare))
+    frontmatter = None if body else FRONTMATTER_RE.match("\n".join(bare))
     start = frontmatter.group(0).count("\n") if frontmatter else 0
     cuts = [0]
     for first, end in code_ranges(bare[start:]):
@@ -74,13 +76,13 @@ def part_dirs(folder: Path) -> list[Path]:
     )
 
 
-def pieces(draft: bytes, max_chars: int) -> list[str]:
+def pieces(draft: bytes, max_chars: int, *, body: bool = False) -> list[str]:
     if max_chars < 1:
         raise ValueError("--max-chars must be 1 or more")
     text = draft.decode("utf-8")
     if not text.strip("\ufeff" + BLANK):
         raise ValueError("the source is empty")
-    return pack(sections(text), max_chars)
+    return pack(sections(text, body=body), max_chars)
 
 
 def split(parts: list[str], requests: list[str], out_dir: Path) -> dict:
@@ -107,7 +109,8 @@ def closeness(one: str, other: str) -> float:
     return 2 * (pairs[0] & pairs[1]).total() / max(1, pairs[0].total() + pairs[1].total())
 
 
-def join(folder: Path, out: Path) -> dict[str, object]:
+def join(folder: Path, out: Path, front: str = "") -> dict[str, object]:
+    """Put the parts together after front, the frontmatter that was not sent."""
     record = json.loads((folder / RECORD).read_text(encoding="utf-8"))
     if (
         not isinstance(record, list)
@@ -126,7 +129,7 @@ def join(folder: Path, out: Path) -> dict[str, object]:
     missing = [name for name in names if not (folder / name / "out" / "revised.md").is_file()]
     if missing:
         raise ValueError(f"no revised text (out/revised.md) in: {', '.join(missing)}")
-    joined = ""
+    joined = front
     report = []
     drafts = {name: (folder / name / "draft.md").read_bytes().decode("utf-8") for name in names}
     for part in record:
@@ -141,8 +144,9 @@ def join(folder: Path, out: Path) -> dict[str, object]:
         if not revised.strip("\ufeff" + BLANK):
             raise ValueError(f"the revised text of {name} is empty")
         compared = result(
-            draft.removeprefix("\ufeff"),
-            revised.removeprefix("\ufeff"),
+            # A part has no frontmatter: one that starts with a horizontal rule is only text.
+            "\n" + draft.removeprefix("\ufeff"),
+            "\n" + revised.removeprefix("\ufeff"),
             file_warnings(draft_bytes, revised_bytes),
         )
         # Parts that changed places may hold the same headings and numbers, so compare the wording too.

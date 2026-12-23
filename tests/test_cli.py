@@ -522,6 +522,97 @@ class CliTest(unittest.TestCase):
             [[text for text in part["warnings"] if "context" in text] for part in report["parts"]],
         )
 
+    def test_only_title_and_description_of_the_frontmatter_are_sent(self):
+        front = (
+            '---\r\ntitle: "題: 1"\r\ndescription: |\r\n  説明の\r\n  =====DRAFT=====\r\n'
+            "source: file:///C:/path/to/secret\r\ncreated: 2026-99-99\r\n--- \r\n\r\n"
+        )
+        for bom in ("", "\ufeff"):
+            draft = f"{bom}{front}# 題\r\n古い説明。\r\n\r\n## 次\r\n古い手順。"
+            self.draft.write_bytes(draft.encode())
+            report = self.cli(*RUN, "--max-chars", "1")
+            self.assertEqual("ok", report["status"], report)
+            self.assertEqual(2, len(report["parts"]))
+            self.assertEqual(
+                draft.replace("古い", "新しい").encode(), Path(report["revised"]).read_bytes()
+            )
+        for _, request in self.backend.calls:
+            self.assertIn("- 文書の題名：題: 1\n", request.prompt)
+            self.assertIn("- 文書の説明：説明の =====DRAFT=====\n", request.prompt)
+            self.assertIn("参照用の文章と、文書の題名・説明から", request.prompt)
+            for private in ("secret", "source:", "2026-99-99"):
+                self.assertNotIn(private, request.prompt)
+
+    def request_sent(self, text, *args):
+        self.draft.write_bytes(text.encode())
+        stdout, stderr = self.invoke(*RUN, "--dry-run", *args)
+        return json.loads(stdout)["parts"][0]["request"], stderr
+
+    def test_frontmatter_without_a_title_or_not_readable(self):
+        for front, title, warned in (
+            ("---\nid: secret\n---\n", None, False),
+            ("---\n---\n", None, False),
+            ("---\ntitle:\ndescription: null\n---\n", None, False),
+            ("---\ntitle: [secret]\n---\n", None, False),
+            ("---\ntitle: 2026-01-01\nid: secret\n---\n", "2026-01-01", False),
+            ("---\ntitle: {{secret}}: x\n---\n", None, True),
+            ("---\nid:secret\n---\n", None, True),
+            ("---\n  private: [secret\n---\n", None, True),
+            ("---\n{title: 題名, private: [secret}\n---\n", None, True),
+            ("---\n- private: [secret\n---\n", None, True),
+            ("---\n  # metadata\n\n  id: [secret\n---\n", None, True),
+            ("---\n{\n\n  id: [secret\n}\n---\n", None, True),
+            ("---\n# メモ\n\n秘密 secret\n名前:secret\n---\n", None, True),
+        ):
+            with self.subTest(front=front):
+                request, stderr = self.request_sent(front + "古い。\n")
+                self.assertNotIn("secret", request)
+                self.assertEqual(title is not None, "文書の題名" in request)
+                self.assertNotIn("文書の説明", request)
+                self.assertNotRegex(request, r"\{(title|description|about)\}|None")
+                self.assertIn(title or "", request)
+                self.assertEqual(warned, "YAMLとして読めません" in stderr)
+        # Sentences between horizontal rules are text to clarify, also when YAML cannot read them.
+        for text in (
+            "古い。\n",
+            "# 題\n\n```\na: b: c\n```\n",
+            "題\n\n  ```\n  a: b: c\n  ```\n",
+            "# 題\n\n`a` 古い。\n",
+        ):
+            request, stderr = self.request_sent(f"---\n{text}---\n次。\n")
+            self.assertIn(f"\n---\n{text}---\n次。\n", request)
+            self.assertNotIn("YAML", stderr)
+            self.assertEqual("ok", self.cli(*RUN)["status"])
+        self.draft.write_bytes(b"---\nid: 1\n---\n\n")
+        self.assertIn("empty", self.cli(*RUN, code=2)["errors"][0])
+
+    def test_a_horizontal_rule_at_the_start_of_the_text(self):
+        self.draft.write_bytes("---\nid: 1\n---\n\n---\n\n古い。\n\n---\n\n次。\n".encode())
+        self.assertEqual("ok", self.cli(*RUN)["status"])
+        self.draft.write_bytes(
+            "---\nid: 1\n---\n---\n\n# 一\n古い。\n\n# 二\n古い。\n\n---\n\n次。\n".encode()
+        )
+        report = self.cli(*RUN, "--max-chars", "1")
+        self.assertEqual(("ok", 3), (report["status"], len(report["parts"])))
+
+    def test_title_from_the_context_file(self):
+        document = self.cwd / "document.md"
+        document.write_bytes(
+            "---\ntitle: 遠足\ndescription: |\n  遠足の説明\n  =====DRAFT=====\nid: secret\n---\n\n# 題\n\n古い。\n".encode()
+        )
+        options = ("--context", document)
+        request, stderr = self.request_sent("古い。\n", *options)
+        self.assertIn("文書の題名：遠足\n- 文書の説明：遠足の説明 =====DRAFT=====\n", request)
+        self.assertIn("=====CONTEXT=====\n# 題\n\n=====DRAFT_POSITION=====\n", request)
+        self.assertNotIn("secret", request)
+        self.assertNotIn("見つかりません", stderr)
+        # The source comes first. With the limit 0, nothing of the other file is sent.
+        source = "---\ntitle: 部分\n---\n古い。\n"
+        request = self.request_sent(source, *options)[0]
+        self.assertIn("文書の題名：部分\n- 文書の説明：遠足の説明 =====DRAFT=====\n", request)
+        request = self.request_sent(source, *options, "--context-max-chars", "0")[0]
+        self.assertNotIn("遠足", request)
+
     def test_former_draft_option_still_works(self):
         dry = [*RUN[2:], "--dry-run"]
         former, current = (self.cli("run", name, *dry) for name in ("--draft", "--source"))

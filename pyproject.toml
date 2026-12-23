@@ -1,6 +1,6 @@
 [project]
 name = "tkn-japanese-clarify"
-version = "0.5.0"
+version = "0.5.1"
 description = "日本語の文章を外部のAIで整え、変更点を確認する"
 readme = "README.md"
 requires-python = ">=3.11"
