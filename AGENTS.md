@@ -11,9 +11,10 @@
 - AIの呼び出しは、パッケージ `tkn-genai-bridge` に任せ、外部CLIの引数をここに書かない。足りない機能は、Bridgeのリポジトリで直し、`pyproject.toml` の固定先のcommitを更新する。
 - 文書（README、CHANGELOG、Skill）は日本語で書く。ライセンスはMIT。Skillのフォルダだけを写して使う人のために、`skills/clarify-japanese-writing/LICENSE` に、直下の `LICENSE` と同じものを置く（テストで確かめる）。
 - 各AIエージェントの置き場所にあるSkillは、このリポジトリからの写しである。写した先のSkillのフォルダを直接編集しない。ここで直してcommitしたら、配り直すかを本人に確かめる。
-- `src/`・`tests/`・`pyproject.toml`・`uv.lock`・`skills/clarify-japanese-writing/SKILL.md` のどれかを変えたら、`uv run python -m unittest discover -s tests` と `uv run ruff check .` を流す。テストでは一時ホームと偽の接続先（`tests/fake_provider.py`）を使い、実際の設定や整える側のCLIを使わない。
+- `src/`・`tests/`・`pyproject.toml`・`uv.lock`・直下の `README.md`・`skills/clarify-japanese-writing/SKILL.md` のどれかを変えたら、`uv run python -m unittest discover -s tests` と `uv run ruff check .` を流す。テストでは一時ホームと偽の接続先（`tests/fake_provider.py`）を使い、実際の設定や整える側のCLIを使わない。
 - CLIの引数・出力・設定の項目を変えたら、CLIの版を上げ、同じ変更で `SKILL.md` のFrontmatterの `requires-cli-tkn-japanese-clarify` の範囲も合わせる。
-- `src/` の外の、`SKILL.md` 以外のMarkdownの文書（README、CHANGELOG、`references/` など）だけの変更では、テストと `ruff` を流さない。その中身を見るテストはないためである（`tests/test_skill.py` が見るのは `SKILL.md` だけ）。差分を読み、変えたコマンド・引数・リンクが実際と合うことを確かめる。文書を見るテストを足したら、この決まりも直す。
+- 直下の `README.md` の設定項目、既定値、コマンドの例、YAMLの例は、`tests/test_readme.py` が実装と比べる。テストは見出しと表の1列目の見出しで場所を探すので、それらを変えたら、テストも合わせる。
+- `src/` の外の、直下の `README.md` と `SKILL.md` 以外のMarkdownの文書（CHANGELOG、Skillの `README.md` など）だけの変更では、テストと `ruff` を流さない。その中身を見るテストはないためである。差分を読み、変えたコマンド・引数・リンクが実際と合うことを確かめる。文書を見るテストを足したら、この決まりも直す。
 - テキストは、LF・BOMなしのUTF-8。
 - 作業ファイルは `.local/`（Git管理外）に置く。
 - 変更をcommitするときは、同じcommitで [CHANGELOG.md](CHANGELOG.md) に書く。pushは、本人に頼まれたときだけ行う。

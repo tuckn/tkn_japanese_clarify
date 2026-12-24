@@ -1,23 +1,16 @@
-import contextlib
-import functools
-import io
 import json
 import os
 import re
 import subprocess
 import sys
-import tempfile
-import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from fake_provider import FakeBackend
+from cli_case import SCHEMA, CliCase
 from tkn_genai_bridge import Runtime
 
-from tkn_japanese_clarify import cli, context, provider
-from tkn_japanese_clarify.config import RELATIVE
+from tkn_japanese_clarify import context, provider
 
-SCHEMA = 'schema_version: "3.1.0"\n'
 REQUEST = [
     "run",
     "--source",
@@ -33,49 +26,7 @@ RUN = [*REQUEST, "--genai-profile", "codex-default"]
 BUILTIN = ["codex-default", "claude-default", "copilot-default", "antigravity-default"]
 
 
-class CliTest(unittest.TestCase):
-    def setUp(self):
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.addCleanup(os.chdir, Path.cwd())  # runs before the folder is removed
-        self.root = Path(tmp.name)
-        self.cwd = self.root / "work"
-        self.home = self.root / "home"
-        for folder in (self.cwd, self.home):
-            folder.mkdir()
-        self.user = self.home / RELATIVE
-        self.local = self.cwd / RELATIVE
-        self.draft = self.cwd / "draft.md"
-        self.draft.write_bytes("古い説明です。123\n".encode())
-        self.backend = FakeBackend()
-        self.env = {"USERPROFILE": str(self.home), "HOME": str(self.home)}
-        for patcher in (
-            patch.dict(os.environ, self.env),
-            patch.object(tempfile, "tempdir", tmp.name),
-            # Every generation in these tests goes to the fake backend.
-            patch.object(provider, "Runtime", functools.partial(Runtime, backend=self.backend)),
-        ):
-            patcher.start()
-            self.addCleanup(patcher.stop)
-
-    def invoke(self, *args, code=0, cwd=None):
-        before = self.draft.read_bytes()
-        os.chdir(cwd or self.cwd)
-        stdout, stderr = io.StringIO(), io.StringIO()
-        with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
-            result = cli.main([str(arg) for arg in args])
-        self.assertEqual(before, self.draft.read_bytes())
-        self.assertEqual(code, result, (stdout.getvalue(), stderr.getvalue()))
-        self.assertNotIn("\033", stderr.getvalue())
-        return stdout.getvalue(), stderr.getvalue()
-
-    def cli(self, *args, **kwargs):
-        return json.loads(self.invoke(*args, **kwargs)[0])
-
-    def write(self, path, text):
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes((SCHEMA + text + "\n").encode())
-
+class CliTest(CliCase):
     def test_installed_command(self):
         exe = Path(sys.executable).with_name(
             "tkn-japanese-clarify.exe" if os.name == "nt" else "tkn-japanese-clarify"
